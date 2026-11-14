@@ -47,6 +47,7 @@ import { HttpProfileService } from './infrastructure/http/HttpProfileService';
 import { HttpCareLinkService } from './infrastructure/http/HttpCareLinkService';
 import { HttpCareTaskService } from './infrastructure/http/HttpCareTaskService';
 import { HttpHealthRecordService } from './infrastructure/http/HttpHealthRecordService';
+import { appendWebFile, appendWebPhoto } from './infrastructure/http/webFiles';
 import { HttpRecordEntryService } from './infrastructure/http/HttpRecordEntryService';
 import { HttpMedicineService } from './infrastructure/http/HttpMedicineService';
 import { HttpReminderService } from './infrastructure/http/HttpReminderService';
@@ -257,7 +258,8 @@ export function createCareTaskService(): ICareTaskService {
  */
 export function createHealthRecordService(): IHealthRecordService {
   if (shouldUseDemo()) return new DemoHealthRecordService();
-  if (isApiConfigured) return new HttpHealthRecordService(createApiClient());
+  // In a browser the chosen file must be read and sent as real bytes; the phone sends the file's address.
+  if (isApiConfigured) return Platform.OS === 'web' ? new HttpHealthRecordService(createApiClient(), appendWebFile) : new HttpHealthRecordService(createApiClient());
   return new EmptyHealthRecordService();
 }
 
@@ -273,7 +275,7 @@ export function createFilePicker(): IFilePicker {
  */
 export function createRecordEntryService(): IRecordEntryService {
   if (shouldUseDemo()) return new DemoRecordEntryService();
-  if (isApiConfigured) return new HttpRecordEntryService(createApiClient());
+  if (isApiConfigured) return Platform.OS === 'web' ? new HttpRecordEntryService(createApiClient(), appendWebPhoto) : new HttpRecordEntryService(createApiClient());
   return new EmptyRecordEntryService();
 }
 

@@ -78,6 +78,7 @@ export function describeEntryError(error: unknown): string {
       ? Object.values(fields as Record<string, unknown>).find((value): value is string => typeof value === 'string') ?? ''
       : '';
 
+  if (code === 'file_unreadable') return 'We could not read that photo. Please choose it again.';
   if (code === 'network' || code === 'timeout') return 'Cannot reach the server. Check your connection and try again.';
   if (code === 'session_expired' || code === 'unauthenticated') return 'Your sign-in has ended. Please sign in again.';
   if (code === 'too_many_requests') return 'Too many tries for now. Please wait a little and try again.';

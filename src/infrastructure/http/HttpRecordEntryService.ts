@@ -72,8 +72,8 @@ export function isServerPhoto(uri: string): boolean {
   return uri.includes('/files/photos/');
 }
 
-/** Adds the photo to the upload form. On the phone it is an object with the file's address. */
-export type AppendPhoto = (form: FormData, uri: string) => void;
+/** Adds the photo to the upload form. On the phone it is an object with the file's address; in a browser the photo is read first (see webFiles.ts). */
+export type AppendPhoto = (form: FormData, uri: string) => void | Promise<void>;
 
 const appendPhonePhoto: AppendPhoto = (form, uri) => {
   const ending = (uri.split('?')[0].split('.').pop() ?? '').toLowerCase();
@@ -125,7 +125,7 @@ export class HttpRecordEntryService implements IRecordEntryService {
     if (uri === null) return null;
     if (isServerPhoto(uri)) return uri;
     const form = new FormData();
-    this.appendPhoto(form, uri);
+    await this.appendPhoto(form, uri);
     const uploaded = await this.api.post<unknown>('/entries/photo', form, { timeoutMs: UPLOAD_TIMEOUT_MS });
     if (!isRow(uploaded)) throw badAnswer();
     return text(uploaded.photoUri);

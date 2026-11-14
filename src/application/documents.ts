@@ -134,6 +134,7 @@ export function describeDocumentError(error: unknown): string {
       ? ((fields as Record<string, string>).file)
       : '';
 
+  if (code === 'file_unreadable') return 'We could not read that file. Please choose it again.';
   if (code === 'network' || code === 'timeout') return 'Cannot reach the server. Check your connection and try again.';
   if (code === 'too_many_requests') return 'Too many uploads for now. Please try again later.';
   if (code === 'session_expired' || code === 'unauthenticated') return 'Your sign-in has ended. Please sign in again.';
