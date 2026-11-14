@@ -1,5 +1,6 @@
 import type { Reminder, ReminderStatus } from '../domain/entities/Reminder';
 import { missedAfterMinutes } from './alarmPlan';
+export { fromServerStatus } from './serverStatus';
 
 /**
  * A reminder counts as "due" until the last alarm ring has gone unanswered
@@ -10,10 +11,33 @@ export const DUE_WINDOW_MINUTES = missedAfterMinutes();
 
 const MINUTE = 60 * 1000;
 
-/** upcoming -> due -> missed, unless the person has acknowledged it. */
+/** A status from the server older than this is not trusted (the phone was offline, say). */
+export const SERVER_STATUS_FRESH_MINUTES = 15;
+
+/**
+ * Where a dose stands. The server decides when a dose is missed (its own rule, per company), so
+ * its status is shown whenever it is recent. What the person did on this phone comes first, and a
+ * dose whose time has come is "due" even if the server said "upcoming" a moment before. Without a
+ * recent server status (demo mode, offline) the phone's own rule fills in.
+ */
 export function reminderStatus(reminder: Reminder, now: Date): ReminderStatus {
   if (reminder.acknowledged) return 'acknowledged';
   if (reminder.skipped) return 'skipped';
+  if (reminder.serverStatus && isFresh(reminder.serverStatusAt, now)) {
+    if (reminder.serverStatus === 'upcoming' && now.getTime() >= new Date(reminder.scheduledAt).getTime()) return 'due';
+    return reminder.serverStatus;
+  }
+  return localStatus(reminder, now);
+}
+
+function isFresh(at: string | undefined, now: Date): boolean {
+  if (!at) return false;
+  const age = (now.getTime() - new Date(at).getTime()) / MINUTE;
+  return age >= -1 && age <= SERVER_STATUS_FRESH_MINUTES;
+}
+
+/** The phone's own rule: upcoming, then due while the alarm rings, then missed. */
+function localStatus(reminder: Reminder, now: Date): ReminderStatus {
   const minutesLate = (now.getTime() - new Date(reminder.scheduledAt).getTime()) / MINUTE;
   if (minutesLate < 0) return 'upcoming';
   if (minutesLate <= DUE_WINDOW_MINUTES) return 'due';
@@ -96,6 +120,24 @@ export const STATUS_HELP: Record<ReminderStatus, string> = {
   skipped: 'You chose to skip this dose.',
   missed: 'This reminder was not confirmed. If you did take it, you can still tell us.',
 };
+
+/**
+ * A quiet reload's answer, without undoing what the person just did: a dose they confirmed or
+ * skipped on this phone while the reload was on its way keeps that answer.
+ */
+export function mergeReloaded(current: readonly Reminder[], loaded: readonly Reminder[]): Reminder[] {
+  const answered = new Map(current.filter((item) => item.acknowledged || item.skipped).map((item) => [item.id, item]));
+  return loaded.map((item) => {
+    const mine = answered.get(item.id);
+    if (!mine || item.acknowledged || item.skipped) return item;
+    return { ...item, acknowledged: mine.acknowledged, skipped: mine.skipped };
+  });
+}
+
+/** True when the server says this dose was already marked as taken (409 already_taken). */
+export function isAlreadyTaken(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'already_taken';
+}
 
 /** Reminders in the order they happen during the day. */
 export function sortByTime(reminders: readonly Reminder[]): Reminder[] {

@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AppState } from 'react-native';
+import { isAlreadyTaken, mergeReloaded } from '../../application/reminders';
+
+export { isAlreadyTaken };
 import type { Reminder } from '../../domain/entities/Reminder';
 import type { IReminderService } from '../../domain/services/IReminderService';
 
 export type RemindersStatus = 'loading' | 'ready' | 'error';
 
+/** How often today's doses are loaded again while the app is open, so the server's status stays current. */
+export const REMINDERS_REFRESH_MS = 2 * 60_000;
+
 /** Loads one person's reminders for one day. Lets the screen try again and confirm a dose. */
-/** True when the server says this dose was already marked as taken (409 already_taken). */
-export function isAlreadyTaken(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'already_taken';
-}
 
 export function useReminders(
   service: IReminderService,
@@ -43,7 +46,41 @@ export function useReminders(
     };
   }, [service, userId, day, enabled, attempt, refreshKey]);
 
+  // Quiet reloads: no "Loading", and a failure keeps what is on screen.
+  const [reloads, setReloads] = useState(0);
+  useEffect(() => {
+    if (!enabled || reloads === 0) return;
+    let active = true;
+    service
+      .listForDay(userId, day)
+      .then((loaded) => {
+        if (active) setReminders((current) => mergeReloaded(current, loaded));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+    // Only a new reload request starts one; the full load above handles user and day changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloads]);
+
+  // Load again from time to time and whenever the app comes back to the front.
+  useEffect(() => {
+    if (!enabled) return;
+    const again = () => setReloads((count) => count + 1);
+    const timer = setInterval(again, REMINDERS_REFRESH_MS);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') again();
+    });
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, [enabled]);
+
   const retry = useCallback(() => setAttempt((count) => count + 1), []);
+  /** Loads the doses again without showing "Loading" (for example when the alarm screen closes). */
+  const refresh = useCallback(() => setReloads((count) => count + 1), []);
 
   /** Confirms one dose. Returns false if it could not be saved, so the screen can say so. */
   const acknowledge = useCallback(
@@ -84,5 +121,5 @@ export function useReminders(
     [service, userId],
   );
 
-  return { status, reminders, retry, acknowledge, skip };
+  return { status, reminders, retry, refresh, acknowledge, skip };
 }

@@ -1,5 +1,5 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { isTestReminder } from '@/application/alarmActions';
 import { remainingRingSeconds } from '@/application/alarmPlan';
@@ -30,7 +30,9 @@ function leave() {
  */
 export default function AlarmScreen() {
   const params = useLocalSearchParams<{ id?: string; name?: string; done?: AlarmOutcome; t?: string; fire?: string }>();
-  const { reminders } = useTodaysReminders();
+  const { reminders, refresh } = useTodaysReminders();
+  // When the alarm screen closes, ask the server again, so the dose shows the status it now has.
+  useFocusEffect(useCallback(() => () => refresh(), [refresh]));
   const { takeIt, skipIt, snoozeIt, snoozeMinutes } = useAlarms();
   const [busy, setBusy] = useState<AlarmOutcome | null>(null);
   const [outcome, setOutcome] = useState<AlarmOutcome | null>(params.done ?? null);
