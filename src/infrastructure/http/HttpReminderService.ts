@@ -1,3 +1,4 @@
+import { fromServerStatus } from '../../application/serverStatus';
 import type { Reminder } from '../../domain/entities/Reminder';
 import type { IReminderService } from '../../domain/services/IReminderService';
 import { ApiClient } from './ApiClient';
@@ -11,13 +12,14 @@ interface ReminderDto {
   scheduledAt?: unknown;
   acknowledged?: unknown;
   skipped?: unknown;
+  status?: unknown;
 }
 
 function badAnswer(): ApiError {
   return new ApiError(200, 'bad_response', 'The server sent something the app could not read.');
 }
 
-function toReminder(dto: unknown): Reminder {
+function toReminder(dto: unknown, fetchedAt: string): Reminder {
   if (typeof dto !== 'object' || dto === null) throw badAnswer();
   const row = dto as ReminderDto;
   if (
@@ -37,7 +39,14 @@ function toReminder(dto: unknown): Reminder {
     acknowledged: row.acknowledged,
     // The server remembers skips, so they show on every phone. A dose that was taken is never "skipped".
     skipped: row.acknowledged === false && row.skipped === true,
+    ...serverStatusOf(row.status, fetchedAt),
   };
+}
+
+/** The server's own status for a dose, and when it said so. Left out when it sent none. */
+export function serverStatusOf(value: unknown, fetchedAt: string): Pick<Reminder, 'serverStatus' | 'serverStatusAt'> {
+  const serverStatus = fromServerStatus(value);
+  return serverStatus ? { serverStatus, serverStatusAt: fetchedAt } : {};
 }
 
 /**
@@ -51,6 +60,7 @@ export class HttpReminderService implements IReminderService {
   constructor(
     private readonly api: ApiClient,
     private readonly timeZone: () => string | undefined = deviceTimeZone,
+    private readonly clock: () => Date = () => new Date(),
   ) {}
 
   async listForDay(_userId: string, day: string): Promise<readonly Reminder[]> {
@@ -59,7 +69,8 @@ export class HttpReminderService implements IReminderService {
       query: { day, timezone: this.timeZone() },
     });
     if (!Array.isArray(answer)) throw badAnswer();
-    return answer.map(toReminder);
+    const fetchedAt = this.clock().toISOString();
+    return answer.map((row) => toReminder(row, fetchedAt));
   }
 
   async acknowledge(_userId: string, reminderId: string): Promise<void> {

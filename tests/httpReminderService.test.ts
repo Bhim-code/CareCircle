@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { reminderStatus } from '../src/application/reminders';
-import { isAlreadyTaken } from '../src/presentation/hooks/useReminders';
+import { isAlreadyTaken, reminderStatus } from '../src/application/reminders';
 import { ApiClient } from '../src/infrastructure/http/ApiClient';
 import { ApiError } from '../src/infrastructure/http/ApiError';
 import { HttpReminderService } from '../src/infrastructure/http/HttpReminderService';

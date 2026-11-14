@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 import { describeDosesError, sortDoses } from '../../application/caregiverDoses';
 import type { PatientDose } from '../../domain/entities/PatientDose';
 import type { ICaregiverDoseService } from '../../domain/services/ICaregiverDoseService';
@@ -46,9 +47,14 @@ export function useCaregiverDoses(service: ICaregiverDoseService, day: string, e
 
     load();
     const timer = setInterval(load, DOSES_REFRESH_MS);
+    // Back in the front after a while: the server's statuses may have moved on.
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') load();
+    });
     return () => {
       active = false;
       clearInterval(timer);
+      subscription.remove();
     };
   }, [service, day, enabled, attempt]);
 
