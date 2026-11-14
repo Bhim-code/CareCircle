@@ -57,8 +57,8 @@ export function toHealthRecord(value: unknown): HealthRecord {
   };
 }
 
-/** How a file is added to the form. On the phone it is an object with the file's address, not the bytes. */
-export type AppendFile = (form: FormData, file: PickedFile) => void;
+/** How a file is added to the form. On the phone it is an object with the file's address, not the bytes; in a browser the file is read first (see webFiles.ts). */
+export type AppendFile = (form: FormData, file: PickedFile) => void | Promise<void>;
 
 const appendPhoneFile: AppendFile = (form, file) => {
   // React Native reads the file itself from its address when the form is sent.
@@ -84,7 +84,7 @@ export class HttpHealthRecordService implements IHealthRecordService {
 
   async upload(_userId: string, input: DocumentUpload): Promise<HealthRecord> {
     const form = new FormData();
-    this.appendFile(form, input.file);
+    await this.appendFile(form, input.file);
     form.append('title', input.title);
     form.append('category', input.category);
     if (input.recordedOn) form.append('recordedOn', input.recordedOn);
