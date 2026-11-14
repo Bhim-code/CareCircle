@@ -17,6 +17,7 @@ export function describeServiceError(error: unknown): string {
     case 'unauthenticated':
       return 'Your sign-in has ended. Please sign in again.';
     case 'forbidden':
+    case 'missing_permission':
       return 'Your account is not allowed to do this.';
     default:
       return 'We could not save that. Please try again.';

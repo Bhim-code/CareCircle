@@ -20,6 +20,7 @@ interface UserDto {
   name?: unknown;
   role?: unknown;
   permissions?: unknown;
+  roleName?: unknown;
 }
 
 /** What sign-in and sign-up answer with (SessionOut). */
@@ -159,8 +160,10 @@ export class HttpAuthService implements IAuthService {
   private async withPermissions(user: AuthUser): Promise<AuthUser> {
     if (user.permissions) return user;
     try {
-      const permissions = readPermissions((await this.api.get<UserDto>('/me')).permissions);
-      return permissions ? { ...user, permissions } : user;
+      const me = await this.api.get<UserDto>('/me');
+      const permissions = readPermissions(me.permissions);
+      const roleName = typeof me.roleName === 'string' && me.roleName.trim() !== '' ? me.roleName.trim() : undefined;
+      return { ...user, ...(permissions ? { permissions } : {}), ...(roleName ? { roleName } : {}) };
     } catch {
       return user;
     }
@@ -190,7 +193,19 @@ export class HttpAuthService implements IAuthService {
     // Waiting for a supervisor: the person is signed in, but the app shows only the waiting screen.
     if (dto.role !== 'pending' && !isRole(dto.role)) return new AuthError('profile_unavailable');
     const permissions = readPermissions(dto.permissions);
-    return { id: dto.id, email: dto.email, name: dto.name, role: dto.role, ...(permissions ? { permissions } : {}) };
+    const roleName = typeof dto.roleName === 'string' && dto.roleName.trim() !== '' ? dto.roleName.trim() : undefined;
+    return {
+      id: dto.id,
+      email: dto.email,
+      name: dto.name,
+      role: dto.role,
+      ...(permissions ? { permissions } : {}),
+      ...(roleName ? { roleName } : {}),
+    };
+  }
+
+  onPermissionDenied(listener: () => void): () => void {
+    return this.api.onPermissionDenied(listener);
   }
 
   private announce(user: AuthUser | null): void {

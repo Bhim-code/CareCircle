@@ -12,6 +12,8 @@ export interface AuthUser {
    * backend did not say, which counts as nothing being allowed.
    */
   readonly permissions?: readonly string[];
+  /** The name a supervisor gave the role, such as "Night nurse" (from GET /me). */
+  readonly roleName?: string;
 }
 
 /** A person whose account has a role, so they may use the app. */

@@ -252,6 +252,29 @@ describe('ApiClient errors', () => {
   });
 });
 
+describe('ApiClient refused actions', () => {
+  it('tells listeners when a signed-in call gets 403, and still gives the caller the error', async () => {
+    const { client, ready } = makeClient(() => apiError(403, 'missing_permission', 'You do not have permission to do this.'));
+    await ready;
+    let told = 0;
+    const stop = client.onPermissionDenied(() => told++);
+    await assert.rejects(client.get('/tasks'), (e: ApiError) => e.status === 403 && e.code === 'missing_permission');
+    assert.equal(told, 1);
+    stop();
+    await assert.rejects(client.get('/tasks'));
+    assert.equal(told, 1);
+  });
+
+  it('does not tell listeners about other errors', async () => {
+    const { client, ready } = makeClient(() => apiError(404, 'not_found', 'Not found.'));
+    await ready;
+    let told = 0;
+    client.onPermissionDenied(() => told++);
+    await assert.rejects(client.get('/tasks'));
+    assert.equal(told, 0);
+  });
+});
+
 describe('ApiClient token renewal', () => {
   /** Accepts only the newest access token; /auth/refresh swaps both tokens. */
   function renewingServer() {
