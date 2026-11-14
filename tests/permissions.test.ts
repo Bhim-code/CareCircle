@@ -15,6 +15,7 @@ function service(answer: () => Promise<AuthUser | null>): IAuthService {
     signIn: async () => base,
     signOut: async () => undefined,
     requestPasswordReset: async () => undefined,
+    confirmPasswordReset: async () => undefined,
     onAuthChange: () => () => undefined,
   };
 }

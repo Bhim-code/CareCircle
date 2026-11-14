@@ -110,6 +110,15 @@ export class HttpAuthService implements IAuthService {
     await this.call<void>('/auth/password-reset', { email: email.trim() });
   }
 
+  async confirmPasswordReset(token: string, newPassword: string): Promise<void> {
+    await this.call<void>('/auth/password-reset/confirm', { token, newPassword });
+    // The server has ended every session of that account. If it was this phone's, forget it now.
+    if (await this.api.hasSession()) {
+      await this.api.forgetTokens();
+      this.announce(null);
+    }
+  }
+
   onAuthChange(listener: Listener): Unsubscribe {
     this.listeners.add(listener);
     return () => {

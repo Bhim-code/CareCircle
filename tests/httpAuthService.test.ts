@@ -289,6 +289,38 @@ describe('HttpAuthService password reset', () => {
     const { service } = setup(() => apiError(429, 'too_many_requests', 'Slow down.'));
     assert.equal((await failure(service.requestPasswordReset('a@b.co'))).code, 'rate_limited');
   });
+
+  it('sets the new password with the token from the link, without being signed in', async () => {
+    const { service, seen, heard } = setup(() => new Response(null, { status: 204 }));
+    await service.confirmPasswordReset('tok-123', 'new-secret-1');
+    assert.equal(seen[0].path, '/auth/password-reset/confirm');
+    assert.equal(seen[0].auth, undefined);
+    assert.deepEqual(seen[0].body, { token: 'tok-123', newPassword: 'new-secret-1' });
+    // Nobody was signed in, so nobody is signed out.
+    assert.deepEqual(heard, []);
+  });
+
+  it('signs this phone out after a reset, because the server ended every session', async () => {
+    const { service, tokens, heard } = setup(() => new Response(null, { status: 204 }));
+    await tokens.set({ accessToken: 'a', refreshToken: 'r' });
+    await service.confirmPasswordReset('tok-123', 'new-secret-1');
+    assert.equal(await tokens.get(), null);
+    assert.deepEqual(heard, [null]);
+  });
+
+  it('says the link is no good when the backend refuses the token', async () => {
+    const { service } = setup(() =>
+      json(422, { error: { code: 'invalid', message: 'This reset link is invalid or has expired.', fields: { token: 'Ask for a new reset link.' } } }),
+    );
+    assert.equal((await failure(service.confirmPasswordReset('old', 'new-secret-1'))).code, 'reset_link_invalid');
+  });
+
+  it('says the password is too short when the backend refuses it', async () => {
+    const { service } = setup(() =>
+      json(422, { error: { code: 'invalid', message: 'Some fields need attention.', fields: { newPassword: 'Too short.' } } }),
+    );
+    assert.equal((await failure(service.confirmPasswordReset('tok', 'short'))).code, 'weak_password');
+  });
 });
 
 describe('mapApiAuthError', () => {

@@ -29,6 +29,11 @@ export interface IAuthService {
   signIn(email: string, password: string): Promise<AuthUser>;
   signOut(): Promise<void>;
   requestPasswordReset(email: string): Promise<void>;
+  /**
+   * Sets a new password with the token from the reset email. The server ends every session
+   * of that account, so a person signed in on this phone is signed out here too.
+   */
+  confirmPasswordReset(token: string, newPassword: string): Promise<void>;
   /** Called whenever the signed-in user changes (sign in, sign out, expiry). */
   onAuthChange(listener: (user: AuthUser | null) => void): Unsubscribe;
 }

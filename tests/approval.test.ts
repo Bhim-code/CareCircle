@@ -16,6 +16,7 @@ function serviceThat(answer: () => Promise<AuthUser | null>): IAuthService {
     signIn: async () => { throw new Error('not used'); },
     signOut: async () => {},
     requestPasswordReset: async () => {},
+    confirmPasswordReset: async () => {},
     onAuthChange: () => () => {},
   };
 }

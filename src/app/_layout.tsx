@@ -53,6 +53,8 @@ function RootNavigator() {
       <Stack.Protected guard={!signedIn && !pending}>
         <Stack.Screen name="(auth)" />
       </Stack.Protected>
+      {/* Opened from the reset email, so it works whether or not someone is signed in. */}
+      <Stack.Screen name="reset-password" />
     </Stack>
   );
 }

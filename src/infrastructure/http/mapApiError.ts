@@ -25,6 +25,8 @@ export function mapApiAuthError(error: unknown): AuthError {
       break;
   }
 
+  // A reset link that is wrong, already used or expired (the backend answers 422 on the token).
+  if (error.status === 400 || (error.status === 422 && error.fields?.token)) return new AuthError('reset_link_invalid');
   if (error.status === 422 && error.fields) {
     if (error.fields.email) return new AuthError('invalid_email');
     if (error.fields.password || error.fields.newPassword) return new AuthError('weak_password');
