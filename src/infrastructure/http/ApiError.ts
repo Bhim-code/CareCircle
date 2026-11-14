@@ -19,6 +19,8 @@ export class ApiError extends Error {
   readonly fields: Readonly<Record<string, string>> | undefined;
   /** For a 429: how long the server asked us to wait. */
   readonly retryAfterSeconds: number | undefined;
+  /** True when `message` is the sentence the backend sent, not one the app made up for the status. */
+  readonly serverMessage: boolean;
 
   constructor(
     status: number,
@@ -27,6 +29,7 @@ export class ApiError extends Error {
     extra: {
       fields?: Readonly<Record<string, string>>;
       retryAfterSeconds?: number;
+      serverMessage?: boolean;
     } = {},
   ) {
     super(message);
@@ -35,6 +38,7 @@ export class ApiError extends Error {
     this.code = code;
     this.fields = extra.fields;
     this.retryAfterSeconds = extra.retryAfterSeconds;
+    this.serverMessage = extra.serverMessage === true;
   }
 
   /** True when the phone has no connection to the server (as opposed to the server saying no). */

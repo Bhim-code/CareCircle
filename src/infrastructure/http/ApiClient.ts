@@ -37,6 +37,7 @@ const STATUS_MESSAGES: Readonly<Record<number, string>> = {
   404: 'Not found.',
   409: 'This conflicts with something that already exists.',
   413: 'That file is too large.',
+  415: 'That kind of file cannot be added.',
   422: 'Please check what you entered.',
   429: 'Too many requests. Please wait and try again.',
 };
@@ -48,6 +49,7 @@ const STATUS_CODES: Readonly<Record<number, string>> = {
   404: 'not_found',
   409: 'conflict',
   413: 'too_large',
+  415: 'unsupported_media_type',
   422: 'invalid',
   429: 'too_many_requests',
 };
@@ -336,10 +338,8 @@ export class ApiClient {
       typeof sent?.code === 'string' && sent.code !== ''
         ? sent.code
         : (STATUS_CODES[status] ?? 'error');
-    const message =
-      typeof sent?.message === 'string' && sent.message !== ''
-        ? sent.message
-        : fallbackMessage(status);
+    const serverMessage = typeof sent?.message === 'string' && sent.message !== '';
+    const message = serverMessage ? (sent?.message as string) : fallbackMessage(status);
 
     const retryHeader = Number(response.headers.get('Retry-After'));
     const retryAfterSeconds =
@@ -348,6 +348,7 @@ export class ApiClient {
     return new ApiError(status, code, message, {
       fields: readFields(sent?.fields),
       retryAfterSeconds,
+      serverMessage,
     });
   }
 }

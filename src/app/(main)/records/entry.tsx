@@ -145,6 +145,8 @@ function EntryForm({ kind, editingId, initial, loadClients, onSave }: FormProps)
   function change<K extends DraftField>(field: K, value: EntryDraft[K]) {
     setDraft((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: undefined }));
+    // Whatever the server said about the last try no longer fits once the form changes.
+    setFailure(null);
   }
 
   async function handleSave() {

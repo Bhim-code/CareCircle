@@ -99,6 +99,15 @@ describe('describeDocumentError', () => {
     assert.match(describeDocumentError(new ApiError(0, 'network', 'x')), /connection/);
     assert.match(describeDocumentError(new ApiError(413, 'payload_too_large', 'x')), /10 MB/);
     assert.equal(describeDocumentError(new ApiError(415, 'unsupported', 'Only PDF.', { fields: { file: 'Only PDF, JPEG, PNG or HEIC.' } })), 'Only PDF, JPEG, PNG or HEIC.');
+    assert.equal(
+      describeDocumentError(new ApiError(413, 'payload_too_large', 'Files can be up to 8 MB.', { serverMessage: true })),
+      'Files can be up to 8 MB.',
+    );
+    assert.equal(
+      describeDocumentError(new ApiError(415, 'unsupported_media_type', 'This PDF contains scripts.', { serverMessage: true })),
+      'This PDF contains scripts.',
+    );
+    assert.match(describeDocumentError(new ApiError(415, 'unsupported_media_type', 'That kind of file cannot be added.')), /PDF, JPEG, PNG or HEIC/);
     assert.match(describeDocumentError(new ApiError(403, 'missing_permission', 'x')), /not allowed/);
     assert.match(describeDocumentError(new ApiError(429, 'too_many_requests', 'x')), /Too many/);
     assert.match(describeDocumentError(new ApiError(404, 'not_found', 'x')), /no longer/);

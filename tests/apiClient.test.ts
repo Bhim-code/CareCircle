@@ -182,6 +182,37 @@ describe('ApiClient errors', () => {
     await assert.rejects(client.get('/x'), (e: ApiError) => e.code === 'not_found');
   });
 
+  it('keeps the backend\'s own sentence for a refused file and says it came from the server', async () => {
+    const { client, ready } = makeClient(() => apiError(413, 'payload_too_large', 'Files can be up to 10 MB.'));
+    await ready;
+    await assert.rejects(client.post('/x', {}), (e: ApiError) => {
+      assert.equal(e.status, 413);
+      assert.equal(e.code, 'payload_too_large');
+      assert.equal(e.message, 'Files can be up to 10 MB.');
+      assert.equal(e.serverMessage, true);
+      return true;
+    });
+  });
+
+  it('knows a 413 or 415 with no readable body (a proxy page) and does not call the message the server\'s', async () => {
+    const big = makeClient(() => new Response('<html>Request Entity Too Large</html>', { status: 413 }));
+    await big.ready;
+    await assert.rejects(big.client.post('/x', {}), (e: ApiError) => {
+      assert.equal(e.code, 'too_large');
+      assert.equal(e.serverMessage, false);
+      assert.doesNotMatch(e.message, /html|entity/i);
+      return true;
+    });
+    const wrong = makeClient(() => new Response(null, { status: 415 }));
+    await wrong.ready;
+    await assert.rejects(wrong.client.post('/x', {}), (e: ApiError) => {
+      assert.equal(e.code, 'unsupported_media_type');
+      assert.equal(e.serverMessage, false);
+      assert.match(e.message, /kind of file/);
+      return true;
+    });
+  });
+
   it('passes on how long to wait after a 429', async () => {
     const { client, ready } = makeClient(() =>
       json(429, { error: { code: 'too_many_requests', message: 'Slow down.' } }, { 'Retry-After': '42' }),

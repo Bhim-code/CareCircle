@@ -65,6 +65,8 @@ function AddDocumentForm() {
   function change<K extends keyof UploadDraft>(field: K, value: UploadDraft[K]) {
     setDraft((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: undefined }));
+    // Whatever the server said about the last try no longer fits once the form changes.
+    setFailure(null);
   }
 
   async function pick(choose: () => Promise<PickedFile | null>) {
