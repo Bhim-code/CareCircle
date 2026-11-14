@@ -62,6 +62,11 @@ export class SupabaseAuthService implements IAuthService {
     if (error) throw mapSupabaseError(error);
   }
 
+  /** The Supabase version is no longer used for new work; resetting goes through our API. */
+  async confirmPasswordReset(_token: string, _newPassword: string): Promise<void> {
+    throw new AuthError('not_supported');
+  }
+
   onAuthChange(listener: (user: AuthUser | null) => void): Unsubscribe {
     const { data } = this.client.auth.onAuthStateChange((_event, session) => {
       // Supabase warns against calling its own API inside this callback,

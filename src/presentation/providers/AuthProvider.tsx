@@ -47,6 +47,8 @@ export interface AuthContextValue {
   signUp(input: SignUpInput): Promise<SignUpResult>;
   signOut(): Promise<void>;
   requestPasswordReset(email: string): Promise<void>;
+  /** Sets a new password from the reset email's token; signs this phone out if it was signed in. */
+  confirmPasswordReset(token: string, newPassword: string): Promise<void>;
   /** Asks the backend again whether a waiting account has been approved. */
   checkApproval(): Promise<ApprovalCheck>;
   /** Shows a name the person just saved, without signing in again. */
@@ -180,6 +182,7 @@ export function AuthProvider({
         apply(null);
       },
       requestPasswordReset: (email) => service.requestPasswordReset(email),
+      confirmPasswordReset: (token, newPassword) => service.confirmPasswordReset(token, newPassword),
       applyName: (name) => setAccount((current) => (current === null ? current : { ...current, name })),
       checkApproval: async () => {
         const result = await checkApproval(service);

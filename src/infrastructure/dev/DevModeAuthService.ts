@@ -76,6 +76,10 @@ export class DevModeAuthService implements IAuthService, IDevControls {
     return this.inner.requestPasswordReset(email);
   }
 
+  confirmPasswordReset(token: string, newPassword: string): Promise<void> {
+    return this.inner.confirmPasswordReset(token, newPassword);
+  }
+
   onAuthChange(listener: Listener): Unsubscribe {
     this.listeners.add(listener);
     return () => {

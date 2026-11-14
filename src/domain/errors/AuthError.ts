@@ -8,6 +8,8 @@ export type AuthErrorCode =
   | 'network'
   | 'profile_unavailable'
   | 'staff_account'
+  | 'reset_link_invalid'
+  | 'not_supported'
   | 'unknown';
 
 /**

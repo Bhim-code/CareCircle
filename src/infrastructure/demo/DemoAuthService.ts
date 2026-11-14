@@ -85,6 +85,11 @@ export class DemoAuthService implements IAuthService {
     await this.pause();
   }
 
+  /** Demo accounts have fixed passwords, so there is nothing to reset. */
+  async confirmPasswordReset(_token: string, _newPassword: string): Promise<void> {
+    throw new AuthError('not_supported');
+  }
+
   onAuthChange(listener: Listener): Unsubscribe {
     this.listeners.add(listener);
     return () => {
