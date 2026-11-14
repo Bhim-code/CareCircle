@@ -10,6 +10,7 @@ import {
 } from '../domain/entities/RecordEntry';
 import type { ApprovedUser } from '../domain/entities/AuthUser';
 import { dayKey } from './reminders';
+import { uploadRefusal } from './uploadRefusal';
 
 export const KIND_LABEL: Record<EntryKind, string> = {
   medical: 'Medical record',
@@ -81,8 +82,11 @@ export function describeEntryError(error: unknown): string {
   if (code === 'network' || code === 'timeout') return 'Cannot reach the server. Check your connection and try again.';
   if (code === 'session_expired' || code === 'unauthenticated') return 'Your sign-in has ended. Please sign in again.';
   if (code === 'too_many_requests') return 'Too many tries for now. Please wait a little and try again.';
-  if (status === 413) return 'That photo is too big. The most allowed is 5 MB.';
-  if (status === 415) return 'Only JPEG and PNG photos can be added.';
+  const refused = uploadRefusal(error, {
+    tooBig: 'That photo is too big. The most allowed is 5 MB.',
+    wrongType: 'Only JPEG and PNG photos can be added.',
+  });
+  if (refused) return refused;
   if (status === 403) return message || 'Your account is not allowed to do this.';
   if (status === 404) return 'This record is no longer available. Go back and refresh the list.';
   if (status === 422 && (firstField || message)) return firstField || message;

@@ -1,6 +1,7 @@
 import type { DocumentUpload, HealthRecord, HealthRecordCategory, PickedFile } from '../domain/entities/HealthRecord';
 import { parseDateText } from './recordEntries';
 import { dayKey } from './reminders';
+import { uploadRefusal } from './uploadRefusal';
 
 /** The backend refuses anything bigger. */
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -137,8 +138,11 @@ export function describeDocumentError(error: unknown): string {
   if (code === 'network' || code === 'timeout') return 'Cannot reach the server. Check your connection and try again.';
   if (code === 'too_many_requests') return 'Too many uploads for now. Please try again later.';
   if (code === 'session_expired' || code === 'unauthenticated') return 'Your sign-in has ended. Please sign in again.';
-  if (status === 413) return 'That file is too big. The most allowed is 10 MB.';
-  if (status === 415) return fileProblem || message || 'That kind of file cannot be added. Use a PDF, JPEG, PNG or HEIC file.';
+  const refused = uploadRefusal(error, {
+    tooBig: 'That file is too big. The most allowed is 10 MB.',
+    wrongType: 'That kind of file cannot be added. Use a PDF, JPEG, PNG or HEIC file.',
+  });
+  if (refused) return refused;
   if (code === 'missing_permission') return 'Your account is not allowed to do this.';
   if (code === 'forbidden') return 'Your account is not allowed to do this.';
   if (status === 404) return 'That document is no longer there. Refresh the list.';

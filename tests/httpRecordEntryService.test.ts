@@ -157,6 +157,14 @@ describe('describeEntryError', () => {
     assert.match(describeEntryError(new ApiError(0, 'network', 'x')), /connection/);
     assert.match(describeEntryError(new ApiError(413, 'too_large', 'x')), /5 MB/);
     assert.match(describeEntryError(new ApiError(415, 'unsupported_media_type', 'x')), /JPEG and PNG/);
+    assert.equal(
+      describeEntryError(new ApiError(415, 'unsupported_media_type', 'This photo cannot be read.', { serverMessage: true })),
+      'This photo cannot be read.',
+    );
+    assert.equal(
+      describeEntryError(new ApiError(413, 'payload_too_large', 'Photos can be up to 5 MB.', { serverMessage: true })),
+      'Photos can be up to 5 MB.',
+    );
     assert.equal(describeEntryError(new ApiError(403, 'forbidden', 'Only the person who wrote this record can edit it.')), 'Only the person who wrote this record can edit it.');
     assert.match(describeEntryError(new ApiError(404, 'not_found', 'x')), /no longer available/);
     assert.equal(describeEntryError(new ApiError(422, 'invalid', 'x', { fields: { patientId: 'Choose which linked patient this is about.' } })), 'Choose which linked patient this is about.');
