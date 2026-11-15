@@ -10,7 +10,12 @@ import React, {
 } from 'react';
 import { AppState } from 'react-native';
 import { ACCOUNT_UPDATED_NOTICE, checkApproval, type ApprovalCheck } from '../../application/approval';
-import { checkSession, SESSION_CHECK_INTERVAL_MS, SESSION_CHECK_MIN_GAP_MS } from '../../application/permissions';
+import {
+  checkSession,
+  PERMISSION_DENIED_MIN_GAP_MS,
+  SESSION_CHECK_INTERVAL_MS,
+  SESSION_CHECK_MIN_GAP_MS,
+} from '../../application/permissions';
 import { policyFor } from '../../application/policies/policyFor';
 import type { DemoAccount } from '../../infrastructure/demo/DemoAuthService';
 import { isApproved, type ApprovedUser, type AuthUser } from '../../domain/entities/AuthUser';
@@ -118,9 +123,15 @@ export function AuthProvider({
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active' && Date.now() - lastLook.current >= SESSION_CHECK_MIN_GAP_MS) void look();
     });
+    // A refused action (403) can mean a supervisor just took a permission away: look now, so the
+    // screen stops offering it, instead of waiting for the next timed look.
+    const stopDenied = service.onPermissionDenied?.(() => {
+      if (Date.now() - lastLook.current >= PERMISSION_DENIED_MIN_GAP_MS) void look();
+    });
     return () => {
       clearInterval(timer);
       subscription.remove();
+      stopDenied?.();
     };
   }, [signedIn, service, apply]);
 

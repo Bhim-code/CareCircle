@@ -13,8 +13,8 @@ import {
   createRecordEntryService,
   createReminderService,
 } from '@/container';
-import { TASKS_VIEW } from '@/application/permissions';
-import { usePermission } from '@/presentation/hooks/usePermission';
+import { sectionsFor } from '@/application/navigation';
+import { useAuth } from '@/presentation/providers/AuthProvider';
 import { AlarmProvider } from '@/presentation/providers/AlarmProvider';
 import { HealthRecordsProvider } from '@/presentation/providers/HealthRecordsProvider';
 import { CareTasksProvider } from '@/presentation/providers/CareTasksProvider';
@@ -48,8 +48,10 @@ export default function MainLayout() {
   const [entryService] = useState(createRecordEntryService);
   const [careTaskService] = useState(createCareTaskService);
   const [healthRecordService] = useState(createHealthRecordService);
-  // Only people the backend lets see care tasks get the Tasks tab.
-  const canSeeTasks = usePermission(TASKS_VIEW);
+  // A tab appears only when the person may use something in it (see application/navigation).
+  // Permissions are checked again in the background, so a tab appears or goes without a new sign-in.
+  const { user, policy } = useAuth();
+  const sections = sectionsFor(user, policy);
   const insets = useSafeAreaInsets();
 
   return (
@@ -79,12 +81,18 @@ export default function MainLayout() {
         }}
       >
         <Tabs.Screen name="index" options={tabOptions('Home', 'home-outline', 'home')} />
-        <Tabs.Screen name="medications" options={tabOptions('Medications', 'medkit-outline', 'medkit')} />
+        <Tabs.Screen
+          name="medications"
+          options={sections.medications ? tabOptions('Medications', 'medkit-outline', 'medkit') : { href: null }}
+        />
         <Tabs.Screen
           name="tasks"
-          options={canSeeTasks ? tabOptions('Tasks', 'checkbox-outline', 'checkbox', 'Today\'s tasks') : { href: null }}
+          options={sections.tasks ? tabOptions('Tasks', 'checkbox-outline', 'checkbox', 'Today\'s tasks') : { href: null }}
         />
-        <Tabs.Screen name="records" options={tabOptions('Records', 'document-text-outline', 'document-text', 'Health Records')} />
+        <Tabs.Screen
+          name="records"
+          options={sections.records ? tabOptions('Records', 'document-text-outline', 'document-text', 'Health Records') : { href: null }}
+        />
         {/* Care links open from the Profile screen, not from the tab bar. */}
         <Tabs.Screen name="care-links" options={{ href: null }} />
         <Tabs.Screen name="access-log" options={{ href: null }} />

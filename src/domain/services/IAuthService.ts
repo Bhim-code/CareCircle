@@ -36,4 +36,9 @@ export interface IAuthService {
   confirmPasswordReset(token: string, newPassword: string): Promise<void>;
   /** Called whenever the signed-in user changes (sign in, sign out, expiry). */
   onAuthChange(listener: (user: AuthUser | null) => void): Unsubscribe;
+  /**
+   * Called when the server refused an action (403), which can mean a supervisor changed this
+   * person's permissions. Optional: services without a server never refuse.
+   */
+  onPermissionDenied?(listener: () => void): Unsubscribe;
 }

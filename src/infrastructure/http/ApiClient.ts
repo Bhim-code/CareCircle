@@ -96,6 +96,7 @@ export class ApiClient {
   private readonly fetchFn: typeof fetch;
   private readonly timeoutMs: number;
   private readonly expiredListeners = new Set<() => void>();
+  private readonly deniedListeners = new Set<() => void>();
   private refreshing: Promise<string> | null = null;
 
   constructor(options: ApiClientOptions) {
@@ -114,6 +115,17 @@ export class ApiClient {
     this.expiredListeners.add(listener);
     return () => {
       this.expiredListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Runs `listener` when the server refuses a signed-in call with 403. The person's permissions
+   * may have changed since the app last looked, so the app can look again at once.
+   */
+  onPermissionDenied(listener: () => void): () => void {
+    this.deniedListeners.add(listener);
+    return () => {
+      this.deniedListeners.delete(listener);
     };
   }
 
@@ -170,12 +182,19 @@ export class ApiClient {
     if (!tokens) throw new ApiError(401, 'unauthenticated', STATUS_MESSAGES[401]);
 
     try {
-      return await this.send<T>(method, path, options, tokens.accessToken);
+      try {
+        return await this.send<T>(method, path, options, tokens.accessToken);
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 401) throw error;
+        const freshAccessToken = await this.renewAfterRejection(tokens.accessToken);
+        // One retry only. If the server still says 401 the error goes to the caller.
+        return await this.send<T>(method, path, options, freshAccessToken);
+      }
     } catch (error) {
-      if (!(error instanceof ApiError) || error.status !== 401) throw error;
-      const freshAccessToken = await this.renewAfterRejection(tokens.accessToken);
-      // One retry only. If the server still says 401 the error goes to the caller.
-      return this.send<T>(method, path, options, freshAccessToken);
+      if (error instanceof ApiError && error.status === 403) {
+        for (const listener of [...this.deniedListeners]) listener();
+      }
+      throw error;
     }
   }
 

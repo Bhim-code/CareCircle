@@ -125,6 +125,7 @@ export function describeTaskError(error: unknown): string {
     case 'unauthenticated':
       return 'Your sign-in has ended. Please sign in again.';
     case 'forbidden':
+    case 'missing_permission':
       return 'Your account is not allowed to do this.';
     case 'already_marked':
       return 'Someone already marked this task. Tap Refresh to update the list.';

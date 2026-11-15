@@ -54,6 +54,7 @@ export async function checkSession(service: IAuthService, current: AuthUser): Pr
       latest.id === current.id &&
       latest.role === current.role &&
       latest.name === current.name &&
+      latest.roleName === current.roleName &&
       samePermissions(latest.permissions, current.permissions);
     return unchanged ? { kind: 'same' } : { kind: 'changed', user: latest };
   } catch (error) {
@@ -65,3 +66,5 @@ export async function checkSession(service: IAuthService, current: AuthUser): Pr
 export const SESSION_CHECK_INTERVAL_MS = 5 * 60_000;
 /** After the app comes back to the front, it does not look again if it looked less than this long ago. */
 export const SESSION_CHECK_MIN_GAP_MS = 30_000;
+/** After the server refuses an action, the app looks again at once, but not more often than this. */
+export const PERMISSION_DENIED_MIN_GAP_MS = 5_000;

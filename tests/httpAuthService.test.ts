@@ -201,6 +201,17 @@ describe('HttpAuthService current user and sign-out', () => {
     assert.deepEqual(user, { id: 'u-1', email: 'ana@example.org', name: 'Ana', role: 'patient' });
   });
 
+  it('keeps the role name a supervisor chose, from /me', async () => {
+    const first = setup((s) =>
+      s.path === '/auth/sign-in'
+        ? json(200, sessionFor('caregiver'))
+        : json(200, { ...sessionFor('caregiver').user, roleName: 'Night nurse', permissions: ['tasks.view'] }),
+    );
+    const user = await first.service.signIn('ana@example.org', 'demo1234');
+    assert.equal(user.roleName, 'Night nurse');
+    assert.deepEqual(user.permissions, ['tasks.view']);
+  });
+
   it('is signed out when the saved sign-in can no longer be renewed, and tells listeners', async () => {
     const { service, tokens, heard } = setup((s) => apiError(401, 'unauthenticated', s.path === '/auth/refresh' ? 'No.' : 'Expired.'));
     await tokens.set({ accessToken: 'old', refreshToken: 'older' });

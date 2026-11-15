@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { firstName, greetingFor } from '@/application/greeting';
+import { sectionsFor } from '@/application/navigation';
 import { formatDate, formatTime, dayKey, summarizeToday } from '@/application/reminders';
 import { createCaregiverDoseService } from '@/container';
 import { AppText } from '@/presentation/components/AppText';
@@ -56,6 +57,8 @@ export default function HomeScreen() {
   const [doseService] = useState(createCaregiverDoseService);
   const care = useCaregiverDoses(doseService, dayKey(now), isCaregiver);
   const careToday = summarizeToday(care.doses, now);
+
+  const sections = sectionsFor(user, policy);
 
   // The route guard guarantees both exist; this keeps TypeScript honest.
   if (!user || !policy) return null;
@@ -153,21 +156,35 @@ export default function HomeScreen() {
           <CaregiverDoses status={care.status} doses={care.doses} message={care.message} retry={care.retry} now={now} />
         ) : null}
 
+        {/* The same sections as the tab bar: a shortcut appears only when the person may use it. */}
         <View style={styles.tiles}>
-          <ShortcutTile
-            label="Medications"
-            icon="medkit-outline"
-            tint={colors.tint}
-            color={colors.harbor}
-            onPress={() => router.navigate('/medications')}
-          />
-          <ShortcutTile
-            label="Health records"
-            icon="document-text-outline"
-            tint={colors.amberTint}
-            color={colors.amber}
-            onPress={() => router.navigate('/records')}
-          />
+          {sections.medications ? (
+            <ShortcutTile
+              label="Medications"
+              icon="medkit-outline"
+              tint={colors.tint}
+              color={colors.harbor}
+              onPress={() => router.navigate('/medications')}
+            />
+          ) : null}
+          {sections.tasks ? (
+            <ShortcutTile
+              label="Tasks"
+              icon="checkbox-outline"
+              tint={colors.tint}
+              color={colors.harbor}
+              onPress={() => router.navigate('/tasks')}
+            />
+          ) : null}
+          {sections.records ? (
+            <ShortcutTile
+              label="Health records"
+              icon="document-text-outline"
+              tint={colors.amberTint}
+              color={colors.amber}
+              onPress={() => router.navigate('/records')}
+            />
+          ) : null}
           <ShortcutTile
             label="Profile"
             icon="person-outline"

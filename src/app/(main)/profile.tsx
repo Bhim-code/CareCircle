@@ -152,7 +152,7 @@ export default function ProfileScreen() {
       <Card title="Your details" accent={accent}>
         <NameRow name={user.name} />
         <DetailRow label="Email" value={user.email} />
-        <DetailRow label="Account type" value={policy.displayName} />
+        <DetailRow label="Account type" value={user.roleName ?? policy.displayName} />
       </Card>
 
       <Card title={sections.caregiverContacts ? 'Your caregivers' : 'People you care for'} accent={accent}>

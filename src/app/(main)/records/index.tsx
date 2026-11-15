@@ -58,12 +58,12 @@ export default function HealthRecordsScreen() {
   return (
     <Screen>
       <AppText variant="title" style={styles.title}>
-        {canSeeDocuments ? 'My health records' : 'Health records'}
+        {policy.can('reminders.manage') ? 'My health records' : 'Health records'}
       </AppText>
 
       <AddRecordButtons kinds={addableKinds(user.permissions)} />
 
-      {/* Patients have two lists: written records and scanned documents. Caregivers have only the first. */}
+      {/* Two lists (written records and documents) only when the backend allows both; otherwise one. */}
       {canSeeEntries && canSeeDocuments ? (
         <FilterChips<Section>
           accessibilityLabel="Choose a list"
