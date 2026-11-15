@@ -77,17 +77,29 @@ export class HttpAuthService implements IAuthService {
   }
 
   async signUp(input: SignUpInput): Promise<SignUpResult> {
-    const timezone = this.timeZone();
-    const session = await this.call<SessionDto>('/auth/sign-up', {
-      name: input.name.trim(),
-      email: input.email.trim(),
-      password: input.password,
-      ...(input.role ? { role: input.role } : {}),
-      ...(timezone ? { timezone } : {}),
-    });
+    const session = await this.call<SessionDto>('/auth/sign-up', buildSignUpBody(input, this.timeZone()));
+    if (input.family) return this.finishFamilySignUp(session);
     const user = await this.start(session);
     // The backend signs the person in straight away: there is no email to confirm.
     return { user, needsEmailConfirmation: false };
+  }
+
+  /**
+   * The signer of a family group is its supervisor, and supervisors use the admin page. start()
+   * ends that session on the server and refuses it as a staff account: for a family sign-up
+   * that is the expected outcome, not an error. Any other answer (the backend giving the
+   * account a role this app can use) carries on as a normal sign-up.
+   */
+  private async finishFamilySignUp(session: SessionDto): Promise<SignUpResult> {
+    try {
+      const user = await this.start(session);
+      return { user, needsEmailConfirmation: false };
+    } catch (error) {
+      if (error instanceof AuthError && error.code === 'staff_account') {
+        return { user: null, needsEmailConfirmation: false, familyCreated: true };
+      }
+      throw error;
+    }
   }
 
   async signIn(email: string, password: string): Promise<AuthUser> {
@@ -220,4 +232,20 @@ export class HttpAuthService implements IAuthService {
   private announce(user: AuthUser | null): void {
     for (const listener of [...this.listeners]) listener(user);
   }
+}
+
+/**
+ * What POST /auth/sign-up is sent. PROVISIONAL for a family sign-up: the backend's family
+ * endpoint is not built yet, so `accountType` and `familyName` are the app's best guess at its
+ * shape. Change them here, in this one place, once the real contract is known.
+ */
+export function buildSignUpBody(input: SignUpInput, timezone: string | undefined): Record<string, unknown> {
+  return {
+    name: input.name.trim(),
+    email: input.email.trim(),
+    password: input.password,
+    ...(input.family ? { accountType: 'family', familyName: input.family.groupName.trim() } : {}),
+    ...(input.role && !input.family ? { role: input.role } : {}),
+    ...(timezone ? { timezone } : {}),
+  };
 }

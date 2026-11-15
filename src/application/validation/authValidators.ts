@@ -1,4 +1,4 @@
-import { isRole } from '../../domain/entities/Role';
+import { isSignUpChoice, validateGroupName } from '../signUpChoice';
 
 /** A validator returns an error message, or undefined when the value is fine. */
 export type FieldError = string | undefined;
@@ -59,7 +59,10 @@ export function validateSignIn(values: SignInValues): FieldErrors<keyof SignInVa
 }
 
 export interface SignUpValues {
+  /** What the person picked: patient, caregiver or family. */
   role: string;
+  /** The family group's name. Only asked for, and only checked, when the choice is family. */
+  groupName?: string;
   name: string;
   email: string;
   password: string;
@@ -69,7 +72,8 @@ export interface SignUpValues {
 export function validateSignUp(values: SignUpValues): FieldErrors<keyof SignUpValues> {
   return collect<keyof SignUpValues>([
     // The person says how they will use the app. It is only a request: a supervisor decides.
-    ['role', isRole(values.role) ? undefined : 'Choose how you will use CareCircle.'],
+    ['role', isSignUpChoice(values.role) ? undefined : 'Choose how you will use CareCircle.'],
+    ['groupName', values.role === 'family' ? validateGroupName(values.groupName ?? '') : undefined],
     ['name', validateName(values.name)],
     ['email', validateEmail(values.email)],
     ['password', validatePassword(values.password)],
