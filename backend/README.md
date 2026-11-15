@@ -60,7 +60,7 @@ or `DATABASE_URL` in `.env` is wrong.
 pytest
 ```
 
-226 tests run against a real PostgreSQL database built from the migrations, in about
+234 tests run against a real PostgreSQL database built from the migrations, in about
 20 seconds. They always use `TEST_DATABASE_URL` (default `carecircle_test`), never your
 data. GitHub Actions runs them on every push (`.github/workflows/backend.yml`).
 
@@ -94,9 +94,10 @@ python -m app.jobs                 # keeps running: reminders, alerts, pushes, c
 python -m app.jobs once alerts     # run one job now: reminders | alerts | due | cleanup
 ```
 
-Missed-dose alerts go to linked caregivers who turned them on, 60 minutes after a dose
+Missed-dose alerts go to linked caregivers who turned them on, 10 minutes after a dose
 that was not confirmed, once each. For patients in a company, the company's supervisors are
-also alerted if it is still unconfirmed 30 minutes later (straight away if no caregiver is linked). Missed care tasks are emailed to the client's linked
+also alerted if it is still unconfirmed 5 minutes later (straight away if no caregiver is linked).
+Each company's supervisors can change both times in the admin panel (Company settings). Missed care tasks are emailed to the client's linked
 caregivers at the task's deadline, and to supervisors if still not done 3 hours later. With no `SMTP_HOST`, emails are written to the log;
 calls and pushes are logged for the demo.
 
@@ -118,7 +119,7 @@ The full list with request and response shapes is at http://localhost:8000/docs.
 | Records | `GET/POST /health-records` (POST = upload a PDF or photo), `DELETE /health-records/{id}`, `GET /files/documents/{id}`, `GET/POST /entries`, `PUT /entries/{id}`, `POST /entries/photo`, `GET /files/photos/{id}` |
 | Care tasks | `GET /tasks`, `POST/DELETE /tasks/{id}/complete`, `POST /tasks/extra`, `GET/POST /tasks/plan`, `PATCH /tasks/plan/{id}` (with `tasks.plan`; only supervisors remove tasks); admin: `GET/POST /admin/patients/{id}/tasks`, `PATCH/DELETE /admin/tasks/{id}`, `GET /admin/today`, `POST/DELETE /admin/tasks/{id}/complete` |
 | People and roles | `GET /admin/me`, `GET/POST /admin/users`, `GET/PATCH/DELETE /admin/users/{id}` (profile; delete = turn off), `PUT /admin/users/{id}/role`, `PUT /admin/users/{id}/permissions`, `POST/DELETE /admin/users/{id}/photo`, `GET /admin/permissions`, `GET/POST /admin/roles`, `PATCH/DELETE /admin/roles/{id}` |
-| Admin panel | `GET /admin/overview`, `/admin/users`, `PATCH /admin/users/{id}` (active, company), `/admin/patients/{id}` (+ `/reminders`, `/documents`, `/entries`, `.csv` exports), `/admin/caregivers/{id}`, `GET/POST /admin/organizations`, `/admin/access-log`. Supervisors see their own company only. |
+| Admin panel | `GET /admin/overview`, `/admin/users`, `PATCH /admin/users/{id}` (active, company), `/admin/patients/{id}` (+ `/reminders`, `/documents`, `/entries`, `.csv` exports), `/admin/caregivers/{id}`, `GET/POST /admin/organizations`, `PATCH /admin/organizations/{id}` (missed-dose alert times), `/admin/access-log`. Supervisors see their own company only. |
 
 Where the API adds to or differs from `api-contract.md`: **`docs/CONTRACT-NOTES.md`**
 (please share with Biplav).

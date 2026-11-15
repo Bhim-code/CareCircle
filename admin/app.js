@@ -219,6 +219,7 @@ function shell(current, content) {
     can('people.view') ? navLink('#/caregivers', 'Caregivers', current) : null,
     can('people.view') ? navLink('#/roles', 'Roles & permissions', current) : null,
     user && user.role === 'admin' ? navLink('#/companies', 'Companies', current) : null,
+    user && user.role !== 'admin' && can('company.settings') ? navLink('#/company', 'Company settings', current) : null,
     can('audit.view') ? navLink('#/access-log', 'Access log', current) : null);
   const signOut = h('button', {
     class: 'text-left text-sm text-muted underline-offset-2 hover:text-ink hover:underline',
@@ -902,13 +903,15 @@ async function companiesPage(root) {
   h('button', { class: buttonClass }, 'Create company'));
 
   const table = companies.length ? h('div', { class: 'overflow-x-auto' }, h('table', { class: 'w-full text-left' },
-    h('thead', {}, h('tr', { class: 'text-sm text-muted' }, ['Company', 'Patients', 'Caregivers', 'Supervisors', 'Created']
+    h('thead', {}, h('tr', { class: 'text-sm text-muted' }, ['Company', 'Patients', 'Caregivers', 'Supervisors', 'Missed-dose alerts', 'Created']
       .map((t) => h('th', { scope: 'col', class: 'pb-2 pr-4 font-normal' }, t)))),
     h('tbody', {}, companies.map((c) => h('tr', { class: 'border-t border-rule' },
       h('td', { class: 'py-3 pr-4 font-bold' }, c.name),
       h('td', { class: 'py-3 pr-4' }, c.patients),
       h('td', { class: 'py-3 pr-4' }, c.caregivers),
       h('td', { class: 'py-3 pr-4' }, c.supervisors),
+      h('td', { class: 'py-3 pr-4' }, `${alertTimes(c)} `,
+        can('company.settings') ? h('a', { href: `#/company${query({ id: c.id })}`, class: 'text-sage-dark underline underline-offset-2' }, 'Change') : null),
       h('td', { class: 'py-3 pr-4 text-muted' }, fmtDate(c.createdAt.slice(0, 10))))))))
     : h('p', { class: 'py-6 text-muted' }, 'No companies yet. Create the first one above.');
 
@@ -916,6 +919,79 @@ async function companiesPage(root) {
     pageTitle('Companies'),
     h('p', { class: 'max-w-prose text-muted' }, "Each company's supervisors see only that company's patients and caregivers. Put people into a company from All accounts."),
     form, message, h('div', { class: 'mt-6' }, table)]));
+}
+
+function myRole() {
+  const s = session.get();
+  return s && s.user ? s.user.role : null;
+}
+
+function alertTimes(c) {
+  return `${c.missedDoseAfterMinutes} min, supervisors +${c.missedDoseEscalateAfterMinutes}`;
+}
+
+async function companySettingsPage(root) {
+  const companies = await api('/admin/organizations');
+  const wanted = hashParams().id;
+  const c = companies.find((x) => x.id === wanted) || (companies.length === 1 ? companies[0] : null);
+  const back = myRole() === 'admin'
+    ? h('p', { class: 'mb-4' }, h('a', { href: '#/companies', class: 'text-muted underline-offset-2 hover:underline' }, 'All companies')) : null;
+  if (!c) {
+    root.replaceChildren(shell('#/company', [back, pageTitle('Company settings'), h('p', { class: 'text-muted' }, 'Choose a company on the Companies page.')]));
+    return;
+  }
+  const field = (id, label, value, min, help) => {
+    const input = h('input', { id, type: 'number', inputmode: 'numeric', min, max: 240, step: 1, required: true, value,
+      'aria-describedby': `${id}-help`, class: `${inputClass} w-28` });
+    return [input, h('div', { class: 'flex flex-col gap-1' },
+      h('label', { for: id, class: 'font-bold' }, label),
+      h('div', { class: 'flex items-center gap-2' }, input, h('span', { class: 'text-muted' }, 'minutes')),
+      h('p', { id: `${id}-help`, class: 'text-sm text-muted' }, help))];
+  };
+  const [after, afterField] = field('missed-after', 'A dose counts as missed after', c.missedDoseAfterMinutes, 1,
+    'Counted from the dose time. The linked caregivers are alerted then. 1 to 240.');
+  const [escalate, escalateField] = field('missed-escalate', 'Then alert supervisors after another', c.missedDoseEscalateAfterMinutes, 0,
+    'If the dose is still not confirmed. 0 alerts supervisors at the same time as caregivers. Patients with no caregiver: supervisors are alerted at once.');
+  const summary = h('p', { class: 'rounded-md bg-sage-soft px-4 py-3' });
+  const explain = () => {
+    const a = Number(after.value), b = Number(escalate.value);
+    summary.textContent = Number.isInteger(a) && Number.isInteger(b) && a >= 1 && b >= 0
+      ? `Example: a dose at 8:00 not confirmed by ${clock(8 * 60 + a)} alerts the caregivers, and by ${clock(8 * 60 + a + b)} the supervisors.`
+      : 'Enter whole minutes.';
+  };
+  after.addEventListener('input', explain);
+  escalate.addEventListener('input', explain);
+  explain();
+  const msg = h('p', { role: 'alert', class: 'min-h-[1.25rem] text-sm text-missed' });
+  const form = h('form', { class: 'mt-4 max-w-xl space-y-5', novalidate: true, onsubmit: async (e) => {
+    e.preventDefault();
+    msg.textContent = '';
+    const body = { missedDoseAfterMinutes: Number(after.value), missedDoseEscalateAfterMinutes: Number(escalate.value) };
+    if (!Number.isInteger(body.missedDoseAfterMinutes) || body.missedDoseAfterMinutes < 1 || body.missedDoseAfterMinutes > 240) {
+      msg.textContent = 'Missed after: enter 1 to 240 minutes.'; after.focus(); return;
+    }
+    if (!Number.isInteger(body.missedDoseEscalateAfterMinutes) || body.missedDoseEscalateAfterMinutes < 0 || body.missedDoseEscalateAfterMinutes > 240) {
+      msg.textContent = 'Supervisors: enter 0 to 240 minutes.'; escalate.focus(); return;
+    }
+    try {
+      const saved = await api(`/admin/organizations/${c.id}`, { method: 'PATCH', body });
+      toast(`Saved. Doses count as missed after ${saved.missedDoseAfterMinutes} minutes; supervisors are told ${saved.missedDoseEscalateAfterMinutes} minutes later.`);
+      render();
+    } catch (err) { msg.textContent = Object.values(err.fields || {})[0] || err.message; }
+  } },
+  afterField, escalateField, summary, msg,
+  can('company.settings') ? h('button', { class: primaryClass }, 'Save') : h('p', { class: 'text-muted' }, 'You can see these settings but not change them.'));
+  if (!can('company.settings')) form.querySelectorAll('input').forEach((i) => { i.disabled = true; });
+
+  root.replaceChildren(shell('#/company', [back, pageTitle(myRole() === 'admin' ? c.name : 'Company settings'),
+    h('p', { class: 'max-w-prose text-muted' },
+      `When ${c.name} is told about a missed medicine dose. Applies to all of its patients, from the next check (within a minute).`),
+    h('h2', { class: 'mt-6 text-xl font-bold' }, 'Missed-dose alerts'), form]));
+}
+
+function clock(minutes) {
+  const m = ((minutes % 1440) + 1440) % 1440;
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 }
 
 async function patientPage(root, patientId, tab) {
@@ -1399,6 +1475,7 @@ async function render() {
     else if (path === '/roles') await rolesPage(root);
     else if (path === '/today') await todayPage(root);
     else if (path === '/companies') await companiesPage(root);
+    else if (path === '/company') await companySettingsPage(root);
     else if (caregiver) await caregiverPage(root, caregiver[1]);
     else if (path === '/access-log') await accessLogPage(root);
     else if (patient) await patientPage(root, patient[1], patient[2] || 'records');

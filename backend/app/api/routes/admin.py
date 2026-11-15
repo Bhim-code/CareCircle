@@ -47,6 +47,7 @@ from app.schemas.admin import (
     CaregiverDetailOut,
     CaregiverPatientOut,
     CompanyIn,
+    CompanySettingsIn,
     CompanyOut,
     CompanyRef,
     OverviewOut,
@@ -264,7 +265,10 @@ def _companies_out(db: Session, orgs: list[Organization]) -> list[CompanyOut]:
     return [CompanyOut(id=o.id, name=o.name, created_at=o.created_at,
                        patients=counts.get((o.id, "patient"), 0),
                        caregivers=counts.get((o.id, "caregiver"), 0),
-                       supervisors=counts.get((o.id, "supervisor"), 0)) for o in orgs]
+                       supervisors=counts.get((o.id, "supervisor"), 0),
+                       missed_dose_after_minutes=o.missed_dose_after_minutes,
+                       missed_dose_escalate_after_minutes=o.missed_dose_escalate_after_minutes)
+            for o in orgs]
 
 
 @router.get("/organizations", response_model=list[CompanyOut])
@@ -285,6 +289,26 @@ def create_company(body: CompanyIn, me: CurrentUser = Depends(admin),
         db.rollback()
         raise ApiError(409, "A company with this name already exists.",
                        fields={"name": "Choose another name."}) from None
+    db.refresh(org)
+    return _companies_out(db, [org])[0]
+
+
+@router.patch("/organizations/{organization_id}", response_model=CompanyOut)
+def change_company_settings(organization_id: uuid.UUID, body: CompanySettingsIn,
+                            me: CurrentUser = Depends(need("company.settings")),
+                            db: Session = Depends(get_db)) -> CompanyOut:
+    """When a dose counts as missed (caregivers alerted) and when supervisors follow.
+    A supervisor changes only their own company; an admin any company."""
+    company = _company(me)
+    org = db.get(Organization, organization_id)
+    if org is None or (company is not None and org.id != company):
+        raise ApiError(404)
+    changes = body.model_dump(exclude_none=True)
+    if not changes:
+        raise ApiError(422, "Send at least one setting to change.")
+    for field, value in changes.items():
+        setattr(org, field, value)
+    db.commit()
     db.refresh(org)
     return _companies_out(db, [org])[0]
 
@@ -317,10 +341,11 @@ def _reminder_rows(db: Session, patient_id: uuid.UUID, start: date | None, end: 
         query = query.where(Reminder.scheduled_at >= lo)
     if hi:
         query = query.where(Reminder.scheduled_at < hi)
+    window = stats.missed_after_for(db, [patient_id]).get(patient_id)
     return [AdminReminderOut(id=r.id, medicine_name=name, scheduled_at=r.scheduled_at,
                              acknowledged_at=r.acknowledged_at, skipped_at=r.skipped_at,
                              status=stats.reminder_status(r.scheduled_at, r.acknowledged_at,
-                                                          skipped_at=r.skipped_at))
+                                                          skipped_at=r.skipped_at, window=window))
             for r, name in db.execute(query.limit(2000))]
 
 

@@ -141,6 +141,10 @@ default). Permissions: `tasks.view`, `tasks.complete`.
   Send the phone's zone if the person travels.
 - Each reminder also has `skipped` (true/false), `status` (`upcoming`, `due`, `taken`,
   `skipped`, `missed`, worked out by the server), `patientId` and `patientName`.
+- **When a dose counts as missed is set by each company** (admin panel, Company settings;
+  10 minutes for a new company, 10 for patients without a company). Show the server's
+  `status` instead of working it out on the phone with a fixed number of minutes, or the app
+  and the admin panel will disagree. Refresh it when the alarm stops ringing.
 - **Caregivers** can call `GET /reminders?day=…` too: they get the doses of every linked
   patient (sorted by time), or of one with `&patientId=…`. An unlinked patient gives 404.
   Caregivers can read doses but never confirm or skip them (403).

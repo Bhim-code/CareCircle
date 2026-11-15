@@ -8,17 +8,38 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.security import utcnow
-from app.db.models import Reminder, User
+from app.db.models import Organization, Reminder, User
 
 
 def missed_after() -> timedelta:
+    """The window for patients without a company (settings)."""
     return timedelta(minutes=get_settings().missed_dose_after_minutes)
 
 
+def missed_after_for(db: Session, patient_ids) -> dict[uuid.UUID, timedelta]:
+    """Each patient's window: their company's setting, or the default without a company."""
+    ids = list(patient_ids)
+    rows = db.execute(select(User.id, Organization.missed_dose_after_minutes)
+                      .outerjoin(Organization, Organization.id == User.organization_id)
+                      .where(User.id.in_(ids))) if ids else []
+    default = missed_after()
+    return {pid: timedelta(minutes=m) if m is not None else default for pid, m in rows}
+
+
+def _missed_at():
+    """SQL: the moment a reminder counts as missed (scheduled time + its company's window)."""
+    minutes = (select(Organization.missed_dose_after_minutes)
+               .join(User, User.organization_id == Organization.id)
+               .where(User.id == Reminder.patient_id).scalar_subquery())
+    return Reminder.scheduled_at + func.make_interval(
+        0, 0, 0, 0, 0, func.coalesce(minutes, get_settings().missed_dose_after_minutes))
+
+
 def reminder_status(scheduled_at: datetime, acknowledged_at: datetime | None,
-                    now: datetime | None = None, skipped_at: datetime | None = None) -> str:
-    """Same rule as the app: due for 60 minutes from the scheduled time, then missed.
-    A dose the patient chose to skip is "skipped", never "missed"."""
+                    now: datetime | None = None, skipped_at: datetime | None = None,
+                    window: timedelta | None = None) -> str:
+    """Due from the scheduled time until the window ends (the company's setting, see
+    missed_after_for), then missed. A dose the patient chose to skip is "skipped", never "missed"."""
     now = now or utcnow()
     if acknowledged_at is not None:
         return "taken"
@@ -26,7 +47,7 @@ def reminder_status(scheduled_at: datetime, acknowledged_at: datetime | None,
         return "skipped"
     if now < scheduled_at:
         return "upcoming"
-    if now < scheduled_at + missed_after():
+    if now < scheduled_at + (window if window is not None else missed_after()):
         return "due"
     return "missed"
 
@@ -46,13 +67,13 @@ def reminder_counts(db: Session, start: datetime, end: datetime,
     taken = Reminder.acknowledged_at.is_not(None)
     skipped = and_(Reminder.acknowledged_at.is_(None), Reminder.skipped_at.is_not(None))
     open_ = and_(Reminder.acknowledged_at.is_(None), Reminder.skipped_at.is_(None))
+    missed_at = _missed_at()
     query = select(
         func.count(),
         func.count().filter(taken),
         func.count().filter(skipped),
-        func.count().filter(and_(open_, Reminder.scheduled_at + missed_after() <= now)),
-        func.count().filter(and_(open_, Reminder.scheduled_at <= now,
-                                 Reminder.scheduled_at + missed_after() > now)),
+        func.count().filter(and_(open_, missed_at <= now)),
+        func.count().filter(and_(open_, Reminder.scheduled_at <= now, missed_at > now)),
         func.count().filter(and_(open_, Reminder.scheduled_at > now)),
     ).where(Reminder.scheduled_at >= start, Reminder.scheduled_at < end)
     if patient_id:
@@ -68,7 +89,7 @@ def adherence(db: Session, days: int = 7, patient_id: uuid.UUID | None = None,
     """Confirmed doses / doses whose confirmation window has closed, over the last N days.
     Skipped doses count as not taken: skipping is a choice, but the dose was still not taken."""
     now = utcnow()
-    closed = Reminder.scheduled_at + missed_after() <= now
+    closed = _missed_at() <= now
     query = select(
         func.count(),
         func.sum(case((Reminder.acknowledged_at.is_not(None), 1), else_=0)),

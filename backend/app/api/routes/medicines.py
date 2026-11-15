@@ -31,7 +31,7 @@ from app.schemas.medicines import (
 from app.services import access
 from app.services.permissions import has_permission
 from app.services.reminders import generate_for_patient, local_day_bounds, local_today
-from app.services.stats import reminder_status
+from app.services.stats import missed_after_for, reminder_status
 
 router = APIRouter(tags=["medicines and reminders"])
 admin_router = APIRouter(prefix="/admin", tags=["admin: medicines"])
@@ -256,6 +256,7 @@ def reminders_for_day(
 
     out: list[ReminderOut] = []
     now = utcnow()
+    windows = missed_after_for(db, [p.id for p in patients])
     for patient in patients:
         tz = ZoneInfo(timezone or patient.timezone)
         if day <= local_today(tz) + timedelta(days=_MAX_DAYS_AHEAD):
@@ -270,7 +271,8 @@ def reminders_for_day(
         )
         out += [ReminderOut(id=r.id, medicine_name=name, dosage=dosage, scheduled_at=r.scheduled_at,
                             acknowledged=r.acknowledged_at is not None, skipped=r.skipped_at is not None,
-                            status=reminder_status(r.scheduled_at, r.acknowledged_at, now, r.skipped_at),
+                            status=reminder_status(r.scheduled_at, r.acknowledged_at, now, r.skipped_at,
+                                                  windows.get(patient.id)),
                             patient_id=patient.id, patient_name=patient.name)
                 for r, name, dosage in rows]
         if me.role == "caregiver":

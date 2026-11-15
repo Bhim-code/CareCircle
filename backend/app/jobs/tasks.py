@@ -11,7 +11,7 @@ import logging
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -24,6 +24,7 @@ from app.db.models import (
     TaskCompletion,
     AuthSession,
     CareLink,
+    Organization,
     PasswordResetToken,
     PushToken,
     Reminder,
@@ -34,7 +35,6 @@ from app.jobs import notify
 from app.services import photos
 from app.services.reminders import generate_upcoming
 from app.services import care_tasks as ct
-from app.services.stats import missed_after
 
 logger = logging.getLogger("carecircle.jobs")
 
@@ -65,24 +65,31 @@ def _release(db: Session, reminder_id, recipient_id, channel: str) -> None:
     db.commit()
 
 
+def _minutes(minutes):
+    """SQL interval of a number of minutes (a column or an expression)."""
+    return func.make_interval(0, 0, 0, 0, 0, minutes)
+
+
 def send_missed_dose_alerts(db: Session, now: datetime | None = None) -> int:
-    """A reminder still unconfirmed 60 minutes after its time: tell the linked caregivers
-    who asked for it, by email and/or phone. For patients in a company, the supervisors
-    follow if it is still unconfirmed (see _alert_supervisors_of_missed_doses).
-    Each alert is sent once."""
+    """A reminder still unconfirmed some minutes after its time (the company's setting,
+    10 by default): tell the linked caregivers who asked for it, by email and/or phone.
+    For patients in a company, the supervisors follow if it is still unconfirmed
+    (see _alert_supervisors_of_missed_doses). Each alert is sent once."""
     now = now or utcnow()
-    cutoff = now - missed_after()
+    settings = get_settings()
     patient, caregiver = User.__table__.alias("patient"), User.__table__.alias("caregiver")
+    after = func.coalesce(Organization.missed_dose_after_minutes, settings.missed_dose_after_minutes)
     rows = db.execute(
         select(Reminder.id, Reminder.scheduled_at, patient.c.name, patient.c.timezone,
                caregiver.c.id, caregiver.c.email, caregiver.c.name,
                UserPreferences.missed_dose_email, UserPreferences.missed_dose_call)
         .join(patient, patient.c.id == Reminder.patient_id)
+        .outerjoin(Organization, Organization.id == patient.c.organization_id)
         .join(CareLink, (CareLink.patient_id == Reminder.patient_id) & (CareLink.status == "active"))
         .join(caregiver, caregiver.c.id == CareLink.caregiver_id)
         .outerjoin(UserPreferences, UserPreferences.user_id == caregiver.c.id)
         .where(Reminder.acknowledged_at.is_(None), Reminder.skipped_at.is_(None),
-               Reminder.scheduled_at <= cutoff,
+               Reminder.scheduled_at + _minutes(after) <= now,
                Reminder.scheduled_at > now - ALERT_LOOKBACK,
                patient.c.is_active.is_(True), caregiver.c.is_active.is_(True))
     ).all()
@@ -120,14 +127,14 @@ def _alert_supervisors_of_missed_doses(db: Session, now: datetime) -> int:
     """Patients in a company: if a dose is still unconfirmed some minutes after the caregivers
     were alerted (or there is no caregiver to alert), tell the company's supervisors so a
     person always finds out. Each supervisor once per dose and channel."""
-    escalate = timedelta(minutes=get_settings().missed_dose_escalate_after_minutes)
-    first_alert = now - missed_after()
     reminders = db.execute(
         select(Reminder.id, Reminder.scheduled_at, User.id, User.name, User.timezone,
-               User.organization_id)
+               User.organization_id, Organization.missed_dose_after_minutes,
+               Organization.missed_dose_escalate_after_minutes)
         .join(User, User.id == Reminder.patient_id)
+        .join(Organization, Organization.id == User.organization_id)
         .where(Reminder.acknowledged_at.is_(None), Reminder.skipped_at.is_(None),
-               Reminder.scheduled_at <= first_alert,
+               Reminder.scheduled_at + _minutes(Organization.missed_dose_after_minutes) <= now,
                Reminder.scheduled_at > now - ALERT_LOOKBACK,
                User.is_active.is_(True), User.role == "patient",
                User.organization_id.is_not(None))
@@ -143,9 +150,10 @@ def _alert_supervisors_of_missed_doses(db: Session, now: datetime) -> int:
                CareLink.patient_id.in_({r[2] for r in reminders}))))
     supervisors_by_company: dict = {}
     sent = 0
-    for reminder_id, scheduled_at, patient_id, patient_name, patient_tz, company_id in reminders:
+    for (reminder_id, scheduled_at, patient_id, patient_name, patient_tz, company_id,
+         after_minutes, escalate_minutes) in reminders:
         has_caregivers = patient_id in patients_with_caregivers
-        if has_caregivers and scheduled_at > first_alert - escalate:
+        if has_caregivers and now < scheduled_at + timedelta(minutes=after_minutes + escalate_minutes):
             continue  # caregivers were told; give them time to act first
         if company_id not in supervisors_by_company:
             supervisors_by_company[company_id] = db.execute(

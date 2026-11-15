@@ -63,10 +63,12 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
     # "log" writes push notifications to the log; "expo" sends them via Expo.
     push_provider: Literal["log", "expo"] = "log"
-    missed_dose_after_minutes: int = Field(default=60, ge=1)
+    # Patients without a company. A company's patients use the times its supervisors set
+    # in the admin panel (Company settings; 10 and 5 minutes for a new company).
+    missed_dose_after_minutes: int = Field(default=10, ge=1)
     # Company patients: supervisors are alerted this many minutes after the caregivers
     # if the dose is still not confirmed (at once when no caregiver is linked).
-    missed_dose_escalate_after_minutes: int = Field(default=30, ge=0)
+    missed_dose_escalate_after_minutes: int = Field(default=5, ge=0)
     # A care task still not done this long after its deadline is also sent to supervisors.
     task_escalate_after_minutes: int = Field(default=180, ge=0)
 
