@@ -20,7 +20,7 @@ from app.api.deps import CurrentUser
 from app.api.routes.admin import _in_scope, _users_out, need, staff
 from app.core.config import get_settings
 from app.core.errors import ApiError
-from app.core.permissions import PERMISSIONS
+from app.core.permissions import APP_OF_GROUP, PERMISSIONS
 from app.core.security import hash_password, new_opaque_token, token_hash, utcnow
 from app.db.models import (
     AccountChange,
@@ -47,7 +47,7 @@ from app.schemas.admin import (
     StaffMeOut,
 )
 from app.schemas.common import PersonWithEmailOut
-from app.services import access, photos
+from app.services import access, notifications, photos
 from app.services import permissions as perms
 from app.services.mailer import send_email
 
@@ -101,7 +101,7 @@ def staff_me(me: CurrentUser = Depends(staff), db: Session = Depends(get_db)) ->
 @router.get("/permissions", response_model=list[PermissionOut])
 def list_permissions(me: CurrentUser = Depends(staff)) -> list[PermissionOut]:
     """The fixed list of permissions, grouped for display."""
-    return [PermissionOut(code=c, group=g, description=d) for c, (g, d) in PERMISSIONS.items()]
+    return [PermissionOut(code=c, group=g, description=d, app=APP_OF_GROUP[g]) for c, (g, d) in PERMISSIONS.items()]
 
 
 def _roles_out(db: Session, roles: list[Role], me: CurrentUser) -> list[RoleOut]:
@@ -160,13 +160,24 @@ def update_role(role_id: uuid.UUID, body: RoleUpdateIn, me: CurrentUser = Depend
         role.name = body.name
     if body.description is not None:
         role.description = body.description
+    pushes = []
     if body.permissions is not None:
+        holders = list(db.scalars(select(User).where(User.role_id == role.id, User.is_active.is_(True))))
+        before = {u.id: perms.effective_permissions(db, u) for u in holders}
         perms.set_role_permissions(db, me.user, role, set(body.permissions))
+        db.flush()
+        changes = {}
+        for u in holders:
+            after = perms.effective_permissions(db, u)
+            if after != before[u.id]:
+                changes[u.id] = (after - before[u.id], before[u.id] - after)
+        pushes = notifications.role_permissions_changed(db, me.user, role.name, changes)
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
         raise ApiError(409, "A role with this name already exists.", fields={"name": "Choose another name."}) from None
+    notifications.send_pushes(db, pushes)
     return _roles_out(db, [role], me)[0]
 
 
@@ -241,7 +252,11 @@ def _profile_out(db: Session, me: CurrentUser, user: User) -> ProfileOut:
         role_permissions=sorted(PERMISSIONS) if user.role == "admin"
         else sorted(perms.role_permission_codes(db, user.role_id)),
         extra_permissions=sorted(perms.extra_permission_codes(db, user.id)),
+        revoked_permissions=sorted(perms.revoked_permission_codes(db, user.id)),
         effective_permissions=sorted(perms.effective_permissions(db, user)),
+        permissions_locked_reason=perms.may_manage_permissions_of(me.user, user)
+        if perms.has_permission(db, me.user, "permissions.grant")
+        else "You do not have the permission to change people's permissions.",
         active_links=links,
         history=[ChangeOut(at=c.at, change=c.change, by=PersonWithEmailOut.model_validate(b) if b else None,
                            before=c.before, after=c.after) for c, b in changes],
@@ -337,13 +352,18 @@ def assign_role(user_id: uuid.UUID, body: RoleAssignIn, me: CurrentUser = Depend
 def set_permissions(user_id: uuid.UUID, body: PermissionsIn,
                     me: CurrentUser = Depends(need("permissions.grant")),
                     db: Session = Depends(get_db)) -> ProfileOut:
-    """Replace someone's extra permissions (on top of their role's)."""
+    """Set someone's extra permissions (on top of their role's) and, with `revoked`, the
+    role permissions taken away from them. Supervisors: patients and caregivers in their
+    company. Admins: supervisors too. Nobody: their own, or an admin's."""
     user = _person(db, me, user_id, "permissions.grant")
     if user.role == "pending":
         raise ApiError(422, "Give this person a role first.", fields={"permissions": "No role yet."})
-    perms.set_extra_permissions(db, me.user, user, set(body.permissions))
+    given, removed = perms.set_person_permissions(db, me.user, user, set(body.permissions),
+                                                  set(body.revoked) if body.revoked is not None else None)
+    pushes = notifications.person_permissions_changed(db, me.user, user, given, removed)
     access.log_access(db, me.user, user.id, "permissions.grant")
     db.commit()
+    notifications.send_pushes(db, pushes)
     return _profile_out(db, me, user)
 
 

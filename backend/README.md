@@ -60,7 +60,7 @@ or `DATABASE_URL` in `.env` is wrong.
 pytest
 ```
 
-244 tests run against a real PostgreSQL database built from the migrations, in about
+261 tests run against a real PostgreSQL database built from the migrations, in about
 20 seconds. They always use `TEST_DATABASE_URL` (default `carecircle_test`), never your
 data. GitHub Actions runs them on every push (`.github/workflows/backend.yml`).
 
@@ -79,8 +79,10 @@ Admin and supervisor accounts can only be made with `app.cli` (never by sign-up)
 
 **Roles and permissions.** People who sign up wait with role "pending" until a
 supervisor gives them a role in the admin panel (People page). Supervisors can create,
-edit and turn off people, assign roles, give extra permissions, and create roles with their
-own permissions (Roles & permissions page). Nobody can change their own role or permissions,
+edit and turn off people, assign roles, give a person extra permissions or take some of
+their role's away, and create roles with their own permissions (Roles & permissions page).
+Supervisors manage patients' and caregivers' permissions; only an admin manages a
+supervisor's. Nobody can change their own role or permissions,
 and the last supervisor cannot be removed. The seed creates one company, Harbour Home Care:
 `sue@` (supervisor), `ana@`, `bob@` (patients), `sam@` (caregiver), `pat@` and `carl@`
 (waiting for a role), and `al@` (admin). All are `@demo.carecircle.test`, password `demo1234`.
@@ -113,6 +115,7 @@ The full list with request and response shapes is at http://localhost:8000/docs.
 | Area | Endpoints |
 |---|---|
 | Sign-in | `POST /auth/sign-up`, `/auth/sign-in`, `/auth/refresh`, `/auth/sign-out`, `/auth/password-reset`, `/auth/password-reset/confirm` |
+| Notifications | `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all` (permission changes, for the person and their supervisors) |
 | Me | `GET/PATCH /me`, `GET/PUT /me/preferences` (incl. alarm sound, vibration, snooze), `PUT/DELETE /me/push-token`, `GET /me/access-log` |
 | Care links | `POST /care-links/invitations`, `GET /care-links`, `POST /care-links/invitations/{id}/accept`, `DELETE /care-links/{id}` |
 | Medicines | `GET/POST /medicines`, `PATCH/DELETE /medicines/{id}` (care team only; patients view); admin: `GET/POST /admin/patients/{id}/medicines`, `PATCH/DELETE /admin/medicines/{id}`; `GET /reminders?day=` (patients; caregivers for linked patients), `POST /reminders/{id}/acknowledge`, `POST /reminders/{id}/skip` |

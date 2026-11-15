@@ -40,6 +40,7 @@ The ER diagram is in `backend/README.md`. Main tables:
 | `roles`, `permissions` | Named roles (four built in, more can be created) and the fixed permission list |
 | `role_permissions` | Many-to-many: which permissions each role has (editable in the panel) |
 | `user_permissions` | Many-to-many: extra permissions given to one person, with who gave them |
+| `user_permission_revocations` | Role permissions taken away from one person, with who took them away |
 | `user_profiles` | Profile details: phone, date of birth, address, emergency contact, notes, photo |
 | `account_changes` | Every change to an account (role, permissions, on/off, details, photo), with before and after. Append-only. |
 | `auth_sessions` | One row per refresh token (stored as a SHA-256 hash), grouped by sign-in |
@@ -53,6 +54,7 @@ The ER diagram is in `backend/README.md`. Main tables:
 | `record_entries`, `record_entry_history` | Written records and a full copy of every earlier version |
 | `entry_photos` | Private photos attached to records |
 | `user_preferences`, `push_tokens` | Settings and phone tokens |
+| `notifications` | Messages for one person (e.g. "Your permissions changed"), with who caused them, whom they are about, and when they were read |
 | `access_log` | Who viewed which patient's data, when, and whether it was allowed. Append-only. |
 
 Design decisions:
@@ -74,8 +76,12 @@ nothing until a supervisor gives it a role. A role has a *kind* (how the app tre
 person: patients get reminders, caregivers are linked to patients, supervisors use the
 admin panel) and a set of *permissions* (what they may do). The permission list is fixed
 in `app/core/permissions.py`, because each one is checked by an endpoint. Which role has
-which permission, new roles (e.g. "Night nurse"), and extra permissions for one person
-are all managed in the admin panel.
+which permission, new roles (e.g. "Night nurse"), and permissions given to or taken away
+from one person are all managed in the admin panel. A person's permissions are
+(their role's + the extra ones given to them) - the ones taken away from them
+(`user_permission_revocations`, cleared when their role changes). Supervisors change the
+permissions of patients and caregivers (and caregiver and patient roles); only an admin
+changes a supervisor's or a supervisor role's; admins always have every permission.
 
 Guardrails: nobody can change their own role or permissions (including by editing their
 own role); the last active supervisor cannot be demoted or turned off; only an admin can
@@ -144,7 +150,7 @@ How this is enforced:
 
 ## 5. Testing
 
-`pytest` runs 244 automated tests against a real PostgreSQL database built from the
+`pytest` runs 261 automated tests against a real PostgreSQL database built from the
 migrations (about 20 seconds). Each test starts with empty tables.
 
 | File | What it proves |
@@ -156,6 +162,8 @@ migrations (about 20 seconds). Each test starts with empty tables.
 | `test_admin.py` (9) | Patients and caregivers refused (and logged); supervisor cannot change patients or settings; every view and export logged; CSV injection safe; patients see who viewed them |
 | `test_care_tasks.py` (22) | Status rules over a day (upcoming, due, done, late, skipped, missed) in the client's time zone; tasks added after their time start the next day; weekdays, dates, removal; rescheduling keeps history; done once, undo by the same person, skip needs a reason, no future days; strangers and other companies refused; extra work; permissions; the Today table; caregiver-then-supervisor alerts once, with no task name in the email; caregivers plan only with the tasks.plan permission, only for linked clients, edit only tasks they added, and never remove tasks (supervisors only) |
 | `test_documents.py` (24) | Patient and linked caregiver upload real PDFs, JPEG, PNG and iPhone HEIC (converted to JPEG); GPS and camera data removed; fake, broken, oversized, scripted and attachment-carrying files refused; strangers cannot upload, list or open (404, forged and expired links fail); ending a link ends access; permissions switch uploading and viewing off; delete rules; storage cannot escape its folder; a missing file gets a plain "Choose a file to upload." |
+| `test_notifications.py` (7) | A permission given by an admin reaches the caregiver (stored and pushed) and both supervisors of their company, not other companies or the admin; one taken away by a supervisor is not sent back to them; no change, no message; an admin changing a supervisor tells the others; a role change tells each person it changes (not those it does not) and gives each company's supervisors one summary; read one and all, only your own; patients are told too |
+| `test_permission_revoke.py` (10) | A supervisor takes a role permission away from one caregiver (enforced at once, others keep it) and gives it back; leaving `revoked` out keeps it; only role permissions can be taken away; only an admin changes a supervisor's (who keeps the web sign-in); nobody changes their own or an admin's; a new role starts clean; only admins change supervisor roles; history; the catalogue says which app |
 | `test_people_roles.py` (17) | New sign-ups wait with no access; assigning a role unlocks the app and signs them out; supervisors can make supervisors; nobody changes their own role or permissions; last supervisor protected; only admins give admin; patient-to-caregiver ends links but keeps records; extra permissions and role permissions take effect at once; custom roles; a limited supervisor role is enforced; create person with set-password email; profile, photo and history (append-only); delete keeps records; other companies out of reach |
 | `test_companies.py` (16) | Two companies: each supervisor sees all of their own company's patients and caregivers and none of the other's (lists, search, by id, CSV, overview, access log); a supervisor can switch only their own company's caregivers on or off (signs them out at once); only admins create companies and move people |
 | `test_skip_doses.py` (14) | Skip only by the patient, once, not when taken, not hours early; take after skip; skipped doses get no missed-dose alert or due push; never both taken and skipped (database rule); staff see skipped separately; caregivers read linked patients' doses only, logged, and cannot confirm or skip |

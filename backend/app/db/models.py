@@ -172,6 +172,21 @@ class UserPermission(Base):
     granted_at: Mapped[datetime] = _created()
 
 
+class UserPermissionRevocation(Base):
+    """A permission taken away from one person even though their role has it.
+    Effective permissions = (role's + extra) - revoked. Cleared when their role changes."""
+
+    __tablename__ = "user_permission_revocations"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    permission_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("permissions.id", ondelete="CASCADE"), primary_key=True)
+    revoked_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    revoked_at: Mapped[datetime] = _created()
+
+
 # --- People and sign-in ------------------------------------------------------
 
 class User(Base):
@@ -301,6 +316,28 @@ class UserPreferences(Base):
     __table_args__ = (
         CheckConstraint("snooze_minutes IN (5, 10, 15)", name="user_preferences_snooze_minutes_check"),
     )
+
+
+class Notification(Base):
+    """A message for one person, shown in the admin panel and the app (and pushed to
+    their phone). Used to tell people when their permissions change, and their
+    company's supervisors that it happened."""
+
+    __tablename__ = "notifications"
+    __table_args__ = (Index("notifications_user_created_idx", "user_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = _id()
+    user_id: Mapped[uuid.UUID] = _user_fk()
+    kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    body: Mapped[str] = mapped_column(String(2000), nullable=False)
+    # Who made the change, and whom it is about (both kept if those accounts go).
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    about_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = _created()
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PushToken(Base):

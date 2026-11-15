@@ -30,7 +30,8 @@ Patients and caregivers are refused; they use the app. The port must match
 | Patient: Care plan | Plan a client's daily tasks (time or any time, weekdays, instructions); change or remove them; shows who added each task. To let a caregiver add tasks from the app, tick "Add care tasks…" on their profile (or for the Caregiver role). Caregivers can add and edit their own tasks; only supervisors remove tasks. |
 | People | Everyone in the company, with tabs (Waiting for a role, Patients, Caregivers, Supervisors). Each row: photo, role picker, on/off switch, Profile, Edit, Delete. "Add person" creates an account and emails a set-password link. |
 | Profile | Photo, details (phone, date of birth, address, emergency contact, notes), role, permissions (from the role, plus extra ones for this person), history of every change |
-| Roles & permissions | A grid of roles × permissions; tick to change what a role can do; create roles (e.g. "Night nurse") |
+| Roles & permissions | A grid of roles × permissions, grouped by where they are used (Web app (admin panel), Mobile app, both); tick or untick to change what a role can do; create roles (e.g. "Night nurse"). Admin roles always have everything; supervisor roles are changed by admins only; a – means it does not apply (the web app is for supervisors). |
+| Person: Permissions | Ticked = what the person may do now. Untick to take a role permission away from only this person, tick to give an extra one; a confirmation lists the changes. Supervisors: patients and caregivers; admins: supervisors too. |
 | Overview | 7-day adherence circle, today's doses (taken, due, missed, upcoming), totals, for your company (supervisor) or all companies (admin) |
 | Patients | Search, then open a patient: details, caregivers, medicines, adherence |
 | Caregivers | Every caregiver of the company, each with an on/off switch; open one to see the patients they look after |
@@ -41,6 +42,7 @@ Patients and caregivers are refused; they use the app. The port must match
 | Companies | Admin only: create companies, see their size and their missed-dose alert times |
 | CareCircle logo | Admin only: upload the CareCircle logo (wide, with the name) and symbol (square), or go back to the built-in ones. The panel and the app load them from `GET /branding`, so a change needs no new app release. |
 | Company settings | Supervisors (permission `company.settings`): the company logo (shown at the top of the menu, on Companies and in the app), and when a dose counts as missed and the caregivers are alerted (default 10 minutes), and how much later the supervisors are alerted (default 5). Admins reach it from Companies. |
+| Notifications | A count in the menu and a pop-up when something new arrives (checked every 30 seconds and when the tab is opened again): for example "Sam's permissions changed", when an admin or another supervisor changes what someone in the company may do. Mark one or all as read; open the person's page. |
 | Access log | Who looked at which patient's data and when, including refused attempts |
 
 Every patient page and export is written to the access log by the API.
@@ -69,3 +71,9 @@ npm run build:css      # or: npm run watch:css while you work
 
 Font: Atkinson Hyperlegible (SIL Open Font License, see `assets/fonts/`), chosen
 for legibility.
+
+Icons: line icons drawn inline from the `ICONS` list at the top of `app.js` (shapes from
+the Lucide set, ISC licence), so the panel loads nothing from other sites. Use
+`ic('name')` next to a label; an icon on its own (the row actions on People) needs an
+`aria-label` and a `title`. The menu is grouped (Care, Team, Company) and folds under a
+Menu button on phones.

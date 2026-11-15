@@ -1,0 +1,113 @@
+"""Notifications: a message for one person, kept so the admin panel and the app can show it,
+and pushed to their phone if they use the app.
+
+Permission changes are announced to the person whose permissions changed and to the
+supervisors of their company (not to the person who made the change), so a supervisor
+always knows when an admin, or another supervisor, changed what someone may do.
+Messages name permissions, never health information.
+"""
+
+import logging
+import uuid
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.permissions import PERMISSIONS
+from app.db.models import Notification, PushToken, User
+from app.jobs import notify
+
+logger = logging.getLogger("carecircle.notifications")
+
+PERMISSIONS_CHANGED = "permissions.changed"
+
+
+def _names(codes: set[str]) -> str:
+    return "; ".join(PERMISSIONS[code][1] for code in sorted(codes))
+
+
+def _what_changed(given: set[str], removed: set[str]) -> str:
+    parts = []
+    if given:
+        parts.append(f"Given: {_names(given)}.")
+    if removed:
+        parts.append(f"Taken away: {_names(removed)}.")
+    return " ".join(parts)
+
+
+def company_supervisors(db: Session, organization_id: uuid.UUID | None) -> list[User]:
+    if organization_id is None:
+        return []
+    return list(db.scalars(select(User).where(User.organization_id == organization_id,
+                                              User.role == "supervisor", User.is_active.is_(True))))
+
+
+def add(db: Session, recipients: list[User], kind: str, title: str, body: str,
+        actor: User | None, about: User | None) -> list[tuple[uuid.UUID, str, str]]:
+    """Store one notification per recipient (each once). Returns what to push after commit."""
+    pushes, seen = [], set()
+    for person in recipients:
+        if person.id in seen or not person.is_active:
+            continue
+        seen.add(person.id)
+        db.add(Notification(user_id=person.id, kind=kind, title=title, body=body,
+                            actor_id=actor.id if actor else None, about_user_id=about.id if about else None))
+        pushes.append((person.id, title, body))
+    return pushes
+
+
+def send_pushes(db: Session, pushes: list[tuple[uuid.UUID, str, str]]) -> None:
+    """Best effort, after the change is saved: a push that fails never undoes the change."""
+    for user_id, title, body in pushes:
+        tokens = list(db.scalars(select(PushToken.token).where(PushToken.user_id == user_id)))
+        if not tokens:
+            continue
+        try:
+            notify.push(tokens, title, body)
+        except Exception as exc:  # noqa: BLE001 - the network may fail; the notification is stored
+            logger.warning("Push for a permission change failed: %s", type(exc).__name__)
+
+
+def person_permissions_changed(db: Session, actor: User, target: User, given: set[str],
+                               removed: set[str]) -> list[tuple[uuid.UUID, str, str]]:
+    """One person's permissions changed: tell them and their company's supervisors."""
+    if not given and not removed:
+        return []
+    what = _what_changed(given, removed)
+    pushes = add(db, [target], PERMISSIONS_CHANGED, "Your permissions changed",
+                 f"{actor.name} changed what you may do in CareCircle. {what}", actor, target)
+    others = [s for s in company_supervisors(db, target.organization_id) if s.id not in (actor.id, target.id)]
+    pushes += add(db, others, PERMISSIONS_CHANGED, f"{target.name}'s permissions changed",
+                  f"{actor.name} changed what {target.name} may do. {what}", actor, target)
+    return pushes
+
+
+def role_permissions_changed(db: Session, actor: User, role_name: str,
+                             changes: dict[uuid.UUID, tuple[set[str], set[str]]]
+                             ) -> list[tuple[uuid.UUID, str, str]]:
+    """A role's permissions changed. `changes` maps each affected person to what they gained
+    and lost (people who had a permission taken away from them personally see no change).
+    Each of them is told, and each company's supervisors get one summary."""
+    pushes: list[tuple[uuid.UUID, str, str]] = []
+    if not changes:
+        return pushes
+    people = {u.id: u for u in db.scalars(select(User).where(User.id.in_(changes)))}
+    by_company: dict[uuid.UUID | None, list[User]] = {}
+    for user_id, (given, removed) in changes.items():
+        person = people[user_id]
+        if person.id != actor.id:
+            pushes += add(db, [person], PERMISSIONS_CHANGED, "Your permissions changed",
+                          f"{actor.name} changed what the {role_name} role may do. "
+                          f"{_what_changed(given, removed)}", actor, person)
+        by_company.setdefault(person.organization_id, []).append(person)
+    all_given = set().union(*(g for g, _ in changes.values()))
+    all_removed = set().union(*(r for _, r in changes.values()))
+    for company_id, members in by_company.items():
+        count = len(members)
+        supervisors = [s for s in company_supervisors(db, company_id)
+                       if s.id != actor.id and s.id not in changes]  # those were told above
+        pushes += add(db, supervisors, PERMISSIONS_CHANGED, f"The {role_name} role changed",
+                      f"{actor.name} changed what the {role_name} role may do, for {count} "
+                      f"{'person' if count == 1 else 'people'} in your company. "
+                      f"{_what_changed(all_given, all_removed)}", actor, None)
+    return pushes

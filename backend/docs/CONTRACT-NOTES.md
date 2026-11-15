@@ -22,6 +22,14 @@ http://localhost:8000/docs.
   such as `["entries.write.incident", "entries.write.medication"]`. Use it to decide which
   record kinds to offer, instead of the fixed table in the contract. The fixed table is
   now only the default.
+- **Notifications.** When an admin or a supervisor gives or takes away one of a person's
+  permissions (on their own, or through their role), that person gets a notification, and so
+  do the supervisors of their company. `GET /notifications` (any signed-in person, optional
+  `?unreadOnly=true&limit=`) returns `{ unread, items: [{ id, kind, title, body, aboutUserId,
+  actorName, createdAt, readAt }] }`, newest first. `POST /notifications/{id}/read` and
+  `POST /notifications/read-all` mark them read (204). The same title and body are also pushed
+  to the person's phone through their push token. After such a notification, call `GET /me`
+  again: `permissions` has changed, so screens may need to show or hide buttons.
 - **CareCircle's own logo comes from the server**, so an admin can change it without a new app
   release. `GET /branding` (no sign-in, call it when the app starts) returns
   `{ appName, logo: { uri, custom, updatedAt }, mark: { uri, custom, updatedAt } }`: `logo` is the
