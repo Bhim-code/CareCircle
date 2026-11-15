@@ -15,6 +15,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.security import utcnow
 from app.db.models import (
     AlertSent,
@@ -66,7 +67,9 @@ def _release(db: Session, reminder_id, recipient_id, channel: str) -> None:
 
 def send_missed_dose_alerts(db: Session, now: datetime | None = None) -> int:
     """A reminder still unconfirmed 60 minutes after its time: tell the linked caregivers
-    who asked for it, by email and/or phone. Each alert is sent once."""
+    who asked for it, by email and/or phone. For patients in a company, the supervisors
+    follow if it is still unconfirmed (see _alert_supervisors_of_missed_doses).
+    Each alert is sent once."""
     now = now or utcnow()
     cutoff = now - missed_after()
     patient, caregiver = User.__table__.alias("patient"), User.__table__.alias("caregiver")
@@ -107,8 +110,72 @@ def send_missed_dose_alerts(db: Session, now: datetime | None = None) -> int:
                 sent += 1
             else:
                 _release(db, reminder_id, caregiver_id, channel)
+    sent += _alert_supervisors_of_missed_doses(db, now)
     if sent:
         logger.info("Missed-dose alerts sent: %d", sent)
+    return sent
+
+
+def _alert_supervisors_of_missed_doses(db: Session, now: datetime) -> int:
+    """Patients in a company: if a dose is still unconfirmed some minutes after the caregivers
+    were alerted (or there is no caregiver to alert), tell the company's supervisors so a
+    person always finds out. Each supervisor once per dose and channel."""
+    escalate = timedelta(minutes=get_settings().missed_dose_escalate_after_minutes)
+    first_alert = now - missed_after()
+    reminders = db.execute(
+        select(Reminder.id, Reminder.scheduled_at, User.id, User.name, User.timezone,
+               User.organization_id)
+        .join(User, User.id == Reminder.patient_id)
+        .where(Reminder.acknowledged_at.is_(None), Reminder.skipped_at.is_(None),
+               Reminder.scheduled_at <= first_alert,
+               Reminder.scheduled_at > now - ALERT_LOOKBACK,
+               User.is_active.is_(True), User.role == "patient",
+               User.organization_id.is_not(None))
+    ).all()
+    if not reminders:
+        return 0
+
+    caregiver = User.__table__.alias("caregiver")
+    patients_with_caregivers = set(db.scalars(
+        select(CareLink.patient_id)
+        .join(caregiver, caregiver.c.id == CareLink.caregiver_id)
+        .where(CareLink.status == "active", caregiver.c.is_active.is_(True),
+               CareLink.patient_id.in_({r[2] for r in reminders}))))
+    supervisors_by_company: dict = {}
+    sent = 0
+    for reminder_id, scheduled_at, patient_id, patient_name, patient_tz, company_id in reminders:
+        has_caregivers = patient_id in patients_with_caregivers
+        if has_caregivers and scheduled_at > first_alert - escalate:
+            continue  # caregivers were told; give them time to act first
+        if company_id not in supervisors_by_company:
+            supervisors_by_company[company_id] = db.execute(
+                select(User.id, User.email, User.name, UserPreferences.missed_dose_email,
+                       UserPreferences.missed_dose_call)
+                .outerjoin(UserPreferences, UserPreferences.user_id == User.id)
+                .where(User.role == "supervisor", User.is_active.is_(True),
+                       User.organization_id == company_id)).all()
+        local = scheduled_at.astimezone(ZoneInfo(patient_tz)).strftime("%H:%M")
+        why = ("Their caregivers were alerted and it is still not confirmed."
+               if has_caregivers else "No caregiver is linked to them, so nobody else was told.")
+        message = (f"{patient_name} has not confirmed the dose scheduled for {local} "
+                   f"({patient_tz} time). {why} Please make sure someone checks on them.")
+        for sup_id, sup_email, sup_name, wants_email, wants_call in supervisors_by_company[company_id]:
+            channels = [c for c, on in (("email", True if wants_email is None else wants_email),
+                                        ("call", bool(wants_call))) if on]
+            for channel in channels:
+                if not _claim(db, reminder_id, sup_id, channel):
+                    continue
+                try:
+                    ok = (notify.email(sup_email, f"CareCircle: {patient_name} missed a dose (supervisor alert)",
+                                       f"Hello {sup_name},\n\n{message}\n\n"
+                                       "You can see their reminders in the CareCircle admin panel.")
+                          if channel == "email" else notify.phone_call(str(sup_id), message))
+                except Exception:  # noqa: BLE001 - one failure must not stop the others
+                    ok = False
+                if ok:
+                    sent += 1
+                else:
+                    _release(db, reminder_id, sup_id, channel)
     return sent
 
 
@@ -182,7 +249,6 @@ def send_task_alerts(db: Session, now: datetime | None = None) -> int:
     linked caregivers. Still not marked TASK_ESCALATE_AFTER_MINUTES later: also email the
     company's supervisors. Each alert once. "Any time" tasks are not alerted (they show as
     missed in the panel the next day). The message names no task, only the time."""
-    from app.core.config import get_settings
 
     now = now or utcnow()
     escalate = timedelta(minutes=get_settings().task_escalate_after_minutes)

@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.db.models import AlertSent, Medicine, PushToken, Reminder
 from app.jobs import notify, tasks
 from app.services import mailer
-from tests.helpers import link, sign_up
+from tests.helpers import join_company, link, sign_up, staff
 
 PREFS = {"largerText": False, "reminderNotifications": True, "missedDoseEmail": True,
          "missedDoseCall": False}
@@ -141,3 +141,81 @@ def test_cli_runs_one_job(client, db, pair, capsys):
     _reminder(db, ana.id, minutes_ago=61)
     main(["once", "alerts"])
     assert capsys.readouterr().out.strip() == "alerts: 1"
+
+
+
+# --- supervisors of company patients ------------------------------------------------
+
+def _supervisor_alerts():
+    return [m for m in mailer.outbox if "supervisor alert" in m["Subject"]]
+
+
+@pytest.fixture
+def company(client):
+    """Ana and her caregiver Sam in Harbour Care, with supervisor Sue; Rita supervises elsewhere."""
+    sue = staff(client, "supervisor", "Sue")
+    rita = staff(client, "supervisor", "Rita", organization="Other Care")
+    ana = sign_up(client, "Ana", "patient", timezone="America/St_Johns")
+    sam = sign_up(client, "Sam", "caregiver")
+    join_company(ana)
+    join_company(sam)
+    link(client, ana, sam)
+    mailer.outbox.clear()
+    return ana, sam, sue, rita
+
+
+def test_supervisor_is_told_when_caregivers_did_not_get_it_confirmed(client, db, company):
+    ana, sam, sue, rita = company
+    _reminder(db, ana.id, minutes_ago=61)
+    assert tasks.send_missed_dose_alerts(db) == 1  # caregiver only, for now
+    assert [m["To"] for m in _alert_emails()] == [sam.email] and not _supervisor_alerts()
+    later = datetime.now(UTC) + timedelta(minutes=30)
+    assert tasks.send_missed_dose_alerts(db, now=later) == 1  # now the supervisor
+    [message] = _supervisor_alerts()
+    assert message["To"] == sue.email  # never Rita, from another company
+    body = message.get_content()
+    assert "Ana" in body and "caregivers were alerted" in body
+    assert "Metformin" not in body and "Metformin" not in message["Subject"]
+    assert tasks.send_missed_dose_alerts(db, now=later) == 0  # once only
+
+
+def test_supervisor_is_told_at_once_when_no_caregiver_is_linked(client, db):
+    sue = staff(client, "supervisor", "Sue")
+    bob = sign_up(client, "Bob", "patient")
+    join_company(bob)
+    mailer.outbox.clear()
+    _reminder(db, bob.id, minutes_ago=61)
+    assert tasks.send_missed_dose_alerts(db) == 1
+    [message] = _supervisor_alerts()
+    assert message["To"] == sue.email and "No caregiver is linked" in message.get_content()
+
+
+def test_supervisor_not_told_when_dose_confirmed_or_skipped(client, db, company):
+    ana, *_ = company
+    later = datetime.now(UTC) + timedelta(minutes=30)
+    _reminder(db, ana.id, minutes_ago=61, acknowledged=True)
+    skipped = _reminder(db, ana.id, minutes_ago=62)
+    db.get(Reminder, skipped).skipped_at = datetime.now(UTC)
+    db.commit()
+    assert tasks.send_missed_dose_alerts(db, now=later) == 0
+    assert not _supervisor_alerts()
+
+
+def test_no_supervisor_alert_for_patients_outside_a_company(client, db, pair):
+    staff(client, "supervisor", "Sue")
+    ana, _ = pair  # Ana belongs to no company
+    _reminder(db, ana.id, minutes_ago=61)
+    later = datetime.now(UTC) + timedelta(minutes=30)
+    tasks.send_missed_dose_alerts(db, now=later)
+    assert not _supervisor_alerts()
+
+
+def test_turned_off_supervisors_are_not_told(client, db):
+    from app.cli import set_active
+    sue = staff(client, "supervisor", "Sue")
+    bob = sign_up(client, "Bob", "patient")
+    join_company(bob)
+    set_active(sue.email, False)
+    mailer.outbox.clear()
+    _reminder(db, bob.id, minutes_ago=61)
+    assert tasks.send_missed_dose_alerts(db) == 0

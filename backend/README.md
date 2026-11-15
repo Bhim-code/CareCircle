@@ -60,7 +60,7 @@ or `DATABASE_URL` in `.env` is wrong.
 pytest
 ```
 
-213 tests run against a real PostgreSQL database built from the migrations, in about
+218 tests run against a real PostgreSQL database built from the migrations, in about
 20 seconds. They always use `TEST_DATABASE_URL` (default `carecircle_test`), never your
 data. GitHub Actions runs them on every push (`.github/workflows/backend.yml`).
 
@@ -95,7 +95,8 @@ python -m app.jobs once alerts     # run one job now: reminders | alerts | due |
 ```
 
 Missed-dose alerts go to linked caregivers who turned them on, 60 minutes after a dose
-that was not confirmed, once each. Missed care tasks are emailed to the client's linked
+that was not confirmed, once each. For patients in a company, the company's supervisors are
+also alerted if it is still unconfirmed 30 minutes later (straight away if no caregiver is linked). Missed care tasks are emailed to the client's linked
 caregivers at the task's deadline, and to supervisors if still not done 3 hours later. With no `SMTP_HOST`, emails are written to the log;
 calls and pushes are logged for the demo.
 
