@@ -2,31 +2,36 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { createContainer } from '@/container';
+import { createBrandingService, createBrandingStore, createContainer } from '@/container';
 import { DevToolbar } from '@/presentation/components/DevToolbar';
 import { LoadingScreen } from '@/presentation/components/LoadingScreen';
 import { AuthProvider, useAuth } from '@/presentation/providers/AuthProvider';
+import { BrandingProvider } from '@/presentation/providers/BrandingProvider';
 import { colors } from '@/presentation/theme/theme';
 
 export default function RootLayout() {
   // Build the concrete services once, here, and hand them down as interfaces.
   const [container] = useState(createContainer);
+  const [brandingService] = useState(createBrandingService);
+  const [brandingStore] = useState(createBrandingStore);
 
   return (
-    <AuthProvider
-      service={container.authService}
-      isDemo={container.isDemo}
-      demoAccounts={container.demoAccounts}
-      devControls={container.devControls}
-      beforeSignOut={container.beforeSignOut ?? undefined}
-    >
-      <StatusBar style="dark" />
-      <View style={styles.fill}>
-        <RootNavigator />
-        {/* Renders nothing in release builds. */}
-        <DevToolbar />
-      </View>
-    </AuthProvider>
+    <BrandingProvider service={brandingService} store={brandingStore}>
+      <AuthProvider
+        service={container.authService}
+        isDemo={container.isDemo}
+        demoAccounts={container.demoAccounts}
+        devControls={container.devControls}
+        beforeSignOut={container.beforeSignOut ?? undefined}
+      >
+        <StatusBar style="dark" />
+        <View style={styles.fill}>
+          <RootNavigator />
+          {/* Renders nothing in release builds. */}
+          <DevToolbar />
+        </View>
+      </AuthProvider>
+    </BrandingProvider>
   );
 }
 

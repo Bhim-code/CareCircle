@@ -1,8 +1,10 @@
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { logoWidth } from '@/application/loadingDots';
 import { validateSignIn, type FieldErrors } from '@/application/validation/authValidators';
 import { AppText } from '@/presentation/components/AppText';
+import { BrandLogo } from '@/presentation/components/BrandLogo';
 import { Banner } from '@/presentation/components/Banner';
 import { Button } from '@/presentation/components/Button';
 import { Screen } from '@/presentation/components/Screen';
@@ -16,6 +18,7 @@ import { RoleChoice } from '@/presentation/components/RoleChoice';
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
   const { signIn, isDemo, demoAccounts, dev, signedOutNotice } = useAuth();
   const { loading, error, run, clearError } = useSubmit();
 
@@ -33,9 +36,7 @@ export default function LoginScreen() {
   return (
     <Screen>
       <View style={styles.header}>
-        <AppText variant="heading" color={colors.harbor}>
-          CareCircle
-        </AppText>
+        <BrandLogo width={logoWidth(width)} />
         <AppText variant="title">Sign in</AppText>
         <AppText color={colors.inkSoft}>Welcome back. Your reminders are waiting.</AppText>
       </View>

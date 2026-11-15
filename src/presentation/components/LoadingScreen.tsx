@@ -1,21 +1,19 @@
 import React from 'react';
-import { Image, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { LOGO_ASPECT, LOGO_TO_DOTS_GAP, LOADING_LABEL, logoWidth } from '../../application/loadingDots';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { LOGO_TO_DOTS_GAP, LOADING_LABEL, logoWidth } from '../../application/loadingDots';
 import { colors } from '../theme/theme';
+import { BrandLogo } from './BrandLogo';
 import { LoadingDots } from './LoadingDots';
 
-/** Shown while the app checks whether someone is signed in: the logo, with three pulsing dots below it. */
+/**
+ * Shown while the app checks whether someone is signed in: the logo, with three pulsing dots below it.
+ * It never waits for the network: the saved or built-in logo shows at once.
+ */
 export function LoadingScreen() {
   const { width } = useWindowDimensions();
   return (
     <View style={styles.container} accessible accessibilityRole="progressbar" accessibilityLabel={LOADING_LABEL}>
-      <Image
-        source={require('../../../assets/images/carecircle-logo.png')}
-        style={{ width: logoWidth(width), aspectRatio: LOGO_ASPECT }}
-        resizeMode="contain"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      />
+      <BrandLogo width={logoWidth(width)} decorative />
       <View style={styles.dots}>
         <LoadingDots announce={false} />
       </View>
