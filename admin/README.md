@@ -42,7 +42,7 @@ Patients and caregivers are refused; they use the app. The port must match
 | Companies | Admin only: create companies, see their size and their missed-dose alert times |
 | CareCircle logo | Admin only: upload the CareCircle logo (wide, with the name) and symbol (square), or go back to the built-in ones. The panel and the app load them from `GET /branding`, so a change needs no new app release. |
 | Company settings | Supervisors (permission `company.settings`): the company logo (shown at the top of the menu, on Companies and in the app), and when a dose counts as missed and the caregivers are alerted (default 10 minutes), and how much later the supervisors are alerted (default 5). Admins reach it from Companies. |
-| Notifications | A count in the menu and a pop-up when something new arrives (checked every 30 seconds and when the tab is opened again): for example "Sam's permissions changed", when an admin or another supervisor changes what someone in the company may do. Mark one or all as read; open the person's page. |
+| Notifications | A bell at the top right (icon only) with a red count. When something new arrives, the bell swings and a card drops down under it for 8 seconds (no motion if the computer asks for reduced motion). Click the bell for the latest six, mark them read, or open "See all notifications". For example "Sam's permissions changed", when an admin or another supervisor changes what someone in the company may do. |
 | Access log | Who looked at which patient's data and when, including refused attempts |
 
 Every patient page and export is written to the access log by the API.
@@ -75,5 +75,12 @@ for legibility.
 Icons: line icons drawn inline from the `ICONS` list at the top of `app.js` (shapes from
 the Lucide set, ISC licence), so the panel loads nothing from other sites. Use
 `ic('name')` next to a label; an icon on its own (the row actions on People) needs an
-`aria-label` and a `title`. The menu is grouped (Care, Team, Company) and folds under a
-Menu button on phones.
+`aria-label` and a `title`. The menu is grouped (Care, Team, Company). On a computer the
+button at the left of the top bar slides it out of the way (the page widens and the logo
+moves into the top bar) and back; the choice is remembered in that browser. On phones it is
+a drawer that slides in from the left under the Menu button.
+
+Style: flat and minimal for the care data (white tiles, one green, no shadows on content);
+the Overview is a bento grid (one large adherence tile, a wide doses tile, attention and
+count tiles); frosted glass (`.glass` in `src/styles.css`) only for layers that float over
+the page, the top bar and the notification panel, so care data keeps full contrast.
