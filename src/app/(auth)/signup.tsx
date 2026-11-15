@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { isRole, type Role } from '@/domain/entities/Role';
+import { isSignUpChoice, requestedRole, type SignUpChoice } from '@/application/signUpChoice';
 import { validateSignUp, type FieldErrors, type SignUpValues } from '@/application/validation/authValidators';
 import { AppText } from '@/presentation/components/AppText';
 import { Banner } from '@/presentation/components/Banner';
@@ -19,24 +19,53 @@ export default function SignUpScreen() {
   const { signUp } = useAuth();
   const { loading, error, run } = useSubmit();
 
-  const [role, setRole] = useState<Role | ''>('');
+  const [role, setRole] = useState<SignUpChoice | ''>('');
+  const [groupName, setGroupName] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<keyof SignUpValues>>({});
   const [confirmEmailFor, setConfirmEmailFor] = useState<string | null>(null);
+  const [familyCreated, setFamilyCreated] = useState<{ groupName: string; email: string } | null>(null);
 
   function handleSubmit() {
-    const errors = validateSignUp({ role, name, email, password, confirmation });
+    const errors = validateSignUp({ role, groupName, name, email, password, confirmation });
     setFieldErrors(errors);
-    if (Object.keys(errors).length > 0 || !isRole(role)) return;
+    if (Object.keys(errors).length > 0 || !isSignUpChoice(role)) return;
 
     void run(async () => {
-      const result = await signUp({ name, email, password, role });
-      if (result.needsEmailConfirmation) setConfirmEmailFor(email.trim());
+      const asked = requestedRole(role);
+      const result = await signUp({
+        name,
+        email,
+        password,
+        ...(asked ? { role: asked } : {}),
+        ...(role === 'family' ? { family: { groupName: groupName.trim() } } : {}),
+      });
+      if (result.familyCreated) setFamilyCreated({ groupName: groupName.trim(), email: email.trim() });
+      else if (result.needsEmailConfirmation) setConfirmEmailFor(email.trim());
       // Otherwise the person is already signed in and the app moves on by itself.
     });
+  }
+
+  if (familyCreated) {
+    return (
+      <Screen>
+        <View style={styles.header}>
+          <AppText variant="title">Your family group is ready</AppText>
+          <AppText color={colors.inkSoft}>
+            {familyCreated.groupName} is created, and you are its supervisor. Add your relative and link
+            their caregivers on the CareCircle admin page. Sign in there with {familyCreated.email}.
+          </AppText>
+          <AppText color={colors.inkSoft}>
+            This app is for patients and caregivers. Once your relative and their caregivers are added,
+            they can sign in here.
+          </AppText>
+        </View>
+        <Button label="Done" onPress={() => router.replace('/login')} />
+      </Screen>
+    );
   }
 
   if (confirmEmailFor) {
@@ -65,7 +94,9 @@ export default function SignUpScreen() {
       {error ? <Banner tone="error">{error}</Banner> : null}
 
       <Banner tone="info">
-        Your choice below is a request. After you sign up, a supervisor confirms your account type and approves your account. You can use the app as soon as that is done.
+        {role === 'family'
+          ? 'You become the supervisor of your family group. You add your relative and link their caregivers.'
+          : 'Your choice below is a request. After you sign up, a supervisor confirms your account type and approves your account. You can use the app as soon as that is done.'}
       </Banner>
 
       <RoleChoice
@@ -76,6 +107,15 @@ export default function SignUpScreen() {
         }}
         error={fieldErrors.role}
       />
+      {role === 'family' ? (
+        <TextField
+          label="Family group name"
+          value={groupName}
+          onChangeText={setGroupName}
+          error={fieldErrors.groupName}
+          autoCapitalize="words"
+        />
+      ) : null}
       <TextField
         label="Your name"
         value={name}

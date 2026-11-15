@@ -1,11 +1,11 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import type { Role } from '../../domain/entities/Role';
+import type { SignUpChoice } from '../../application/signUpChoice';
 import { colors, radius, roleAccent, spacing } from '../theme/theme';
 import { AppText } from './AppText';
 
 interface Option {
-  role: Role;
+  role: SignUpChoice;
   title: string;
   description: string;
 }
@@ -13,15 +13,26 @@ interface Option {
 const OPTIONS: Option[] = [
   { role: 'patient', title: 'I take medication', description: 'Get reminders and let family know if you miss one.' },
   { role: 'caregiver', title: 'I look after someone', description: 'Get an alert when a reminder goes unanswered.' },
+  {
+    role: 'family',
+    title: 'I care for a family member',
+    description: 'Start a family group. You add your relative and link their caregivers.',
+  },
 ];
 
+/** The family choice looks like the caregiver one: both are for people who look after someone. */
+const ACCENTS: Record<SignUpChoice, { foreground: string; background: string }> = {
+  ...roleAccent,
+  family: roleAccent.caregiver,
+};
+
 interface RoleChoiceProps {
-  value: Role | '';
-  onChange: (role: Role) => void;
+  value: SignUpChoice | '';
+  onChange: (choice: SignUpChoice) => void;
   error?: string;
 }
 
-/** Two large radio cards. The choice is the first thing asked at sign-up. */
+/** Three large radio cards. The choice is the first thing asked at sign-up. */
 export function RoleChoice({ value, onChange, error }: RoleChoiceProps) {
   return (
     <View style={styles.wrapper} accessibilityRole="radiogroup">
@@ -30,7 +41,7 @@ export function RoleChoice({ value, onChange, error }: RoleChoiceProps) {
       </AppText>
       {OPTIONS.map((option) => {
         const selected = value === option.role;
-        const accent = roleAccent[option.role];
+        const accent = ACCENTS[option.role];
         return (
           <Pressable
             key={option.role}

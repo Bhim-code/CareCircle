@@ -21,6 +21,8 @@ export class SupabaseAuthService implements IAuthService {
   }
 
   async signUp(input: SignUpInput): Promise<SignUpResult> {
+    // Family groups need the CareCircle backend.
+    if (input.family) throw new AuthError('not_supported');
     const { data, error } = await this.client.auth.signUp({
       email: input.email.trim(),
       password: input.password,

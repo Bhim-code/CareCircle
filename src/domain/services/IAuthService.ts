@@ -7,6 +7,11 @@ export interface SignUpInput {
   readonly password: string;
   /** Only a hint. The backend gives every new account the role "pending" until a supervisor decides. */
   readonly role?: Role;
+  /**
+   * Set for "I care for a family member": the backend creates this family group and makes the
+   * signer its supervisor. No role is sent with it.
+   */
+  readonly family?: { readonly groupName: string };
 }
 
 export interface SignUpResult {
@@ -14,6 +19,11 @@ export interface SignUpResult {
   readonly user: AuthUser | null;
   /** True when the person must open a link in their email before signing in. */
   readonly needsEmailConfirmation: boolean;
+  /**
+   * True when a family group was created for a supervisor. Supervisors use the admin page, not
+   * this app, so nobody is signed in here.
+   */
+  readonly familyCreated?: boolean;
 }
 
 export type Unsubscribe = () => void;
