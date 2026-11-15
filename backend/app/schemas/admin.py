@@ -187,13 +187,18 @@ class RoleAssignIn(CamelModel):
 
 
 class PermissionsIn(CamelModel):
+    # Extra permissions on top of the role's.
     permissions: list[Annotated[str, StringConstraints(max_length=60)]]
+    # Role permissions taken away from this person. Leave out to keep the current ones.
+    revoked: list[Annotated[str, StringConstraints(max_length=60)]] | None = None
 
 
 class PermissionOut(CamelModel):
     code: str
     group: str
     description: str
+    # Where it is used: "web" (admin panel), "mobile" (app) or "both".
+    app: Literal["web", "mobile", "both"]
 
 
 class RoleOut(CamelModel):
@@ -231,7 +236,11 @@ class ProfileOut(ProfileFields):
     person: AdminUserOut
     role_permissions: list[str]
     extra_permissions: list[str]
+    # Role permissions taken away from this person.
+    revoked_permissions: list[str] = []
     effective_permissions: list[str]
+    # Null if the viewer may change this person's permissions, else why not.
+    permissions_locked_reason: str | None = None
     active_links: int
     history: list[ChangeOut]
 

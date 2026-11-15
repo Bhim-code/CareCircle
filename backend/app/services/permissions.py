@@ -1,10 +1,13 @@
 """Roles and permissions: who may do what, and the rules for changing it.
 
-Effective permissions = the person's role's permissions + their own extra ones.
-An admin-kind role always has every permission. Someone "pending" has none.
+Effective permissions = (the role's permissions + the person's extra ones)
+- the ones taken away from that person. An admin always has every permission.
+Someone "pending" has none.
 
 Guardrails (agreed with the team):
 - Nobody changes their own role or permissions (including by editing their own role).
+- Supervisors change the permissions of patients and caregivers (and their roles);
+  only an admin changes a supervisor's, and nobody changes an admin's.
 - The last active supervisor of a company cannot be demoted or turned off.
 - Every change is written to account_changes (append-only), so an admin can see
   what happened and put it back.
@@ -26,6 +29,7 @@ from app.db.models import (
     RolePermission,
     User,
     UserPermission,
+    UserPermissionRevocation,
 )
 from app.services.auth import end_all_sessions
 
@@ -42,12 +46,18 @@ def extra_permission_codes(db: Session, user_id: uuid.UUID) -> set[str]:
                           .where(UserPermission.user_id == user_id)))
 
 
+def revoked_permission_codes(db: Session, user_id: uuid.UUID) -> set[str]:
+    return set(db.scalars(select(Permission.code).join(UserPermissionRevocation)
+                          .where(UserPermissionRevocation.user_id == user_id)))
+
+
 def effective_permissions(db: Session, user: User) -> set[str]:
     if user.role == "pending" or not user.is_active:
         return set()
     if user.role == "admin":
         return set(PERMISSIONS)
-    return role_permission_codes(db, user.role_id) | extra_permission_codes(db, user.id)
+    return ((role_permission_codes(db, user.role_id) | extra_permission_codes(db, user.id))
+            - revoked_permission_codes(db, user.id))
 
 
 def has_permission(db: Session, user: User, code: str) -> bool:
@@ -111,6 +121,8 @@ def assign_role(db: Session, actor: User, target: User, role: Role) -> None:
     target.role_id = role.id
     target.role = role.kind
     target.requested_role = None
+    # Removals were made against the old role; the new role starts clean.
+    db.execute(delete(UserPermissionRevocation).where(UserPermissionRevocation.user_id == target.id))
     if old_kind != role.kind and old_kind != "pending":
         # A patient's caregivers, or a caregiver's patients, no longer apply.
         db.execute(update(CareLink).where(
@@ -122,20 +134,65 @@ def assign_role(db: Session, actor: User, target: User, role: Role) -> None:
                   {"role": _role_info(db, role.id), "kind": role.kind})
 
 
-def set_extra_permissions(db: Session, actor: User, target: User, codes: set[str]) -> None:
-    _not_self(actor, target, "permissions")
-    unknown = codes - set(PERMISSIONS)
+def may_manage_permissions_of(actor: User, target: User) -> str | None:
+    """None if the actor may change the target's own permissions, else the reason why not."""
+    if actor.id == target.id:
+        return "You cannot change your own permissions. Ask another supervisor or an admin."
+    if target.role == "admin":
+        return "Admins always have every permission."
+    if target.role == "pending":
+        return "Give this person a role first."
+    if target.role == "supervisor" and actor.role != "admin":
+        return "Only an admin can change a supervisor's permissions."
+    return None
+
+
+def set_person_permissions(db: Session, actor: User, target: User, extra: set[str],
+                           revoked: set[str] | None = None) -> tuple[set[str], set[str]]:
+    """Set one person's extra permissions and the role permissions taken away from them.
+    revoked=None keeps the ones taken away now. Returns (given, removed): how their
+    effective permissions changed."""
+    reason = may_manage_permissions_of(actor, target)
+    if reason:
+        code = "not_self" if actor.id == target.id else "not_allowed"
+        raise ApiError(422 if target.role == "pending" else 403, reason, code=code)
+    unknown = (extra | (revoked or set())) - set(PERMISSIONS)
     if unknown:
         raise ApiError(422, fields={"permissions": f"Unknown: {', '.join(sorted(unknown))}"})
-    _panel_only_for_staff(target.role, codes)
-    before = sorted(extra_permission_codes(db, target.id))
-    if set(before) == codes:
-        return
+    from_role = role_permission_codes(db, target.role_id)
+    extra = extra - from_role  # already theirs through the role
+    _panel_only_for_staff(target.role, extra)
+    revoked = revoked_permission_codes(db, target.id) if revoked is None else set(revoked)
+    outside_role = revoked - from_role
+    if outside_role:
+        raise ApiError(422, fields={"revoked": f"Not in their role: {', '.join(sorted(outside_role))}"})
+    if target.role == "supervisor" and "panel.access" in revoked:
+        raise ApiError(422, "A supervisor needs to sign in to the web app. Turn the account off instead.",
+                       fields={"revoked": "Keep 'Sign in to the admin panel'."})
+    before_extra = extra_permission_codes(db, target.id)
+    before_revoked = revoked_permission_codes(db, target.id)
+    if before_extra == extra and before_revoked == revoked:
+        return set(), set()
+    before = effective_permissions(db, target)
+    ids = dict(db.execute(select(Permission.code, Permission.id)
+                          .where(Permission.code.in_(extra | revoked))).all())
     db.execute(delete(UserPermission).where(UserPermission.user_id == target.id))
-    ids = dict(db.execute(select(Permission.code, Permission.id).where(Permission.code.in_(codes))).all())
-    for code in sorted(codes):
+    for code in sorted(extra):
         db.add(UserPermission(user_id=target.id, permission_id=ids[code], granted_by=actor.id))
-    record_change(db, target.id, actor.id, "permissions", {"extra": before}, {"extra": sorted(codes)})
+    db.execute(delete(UserPermissionRevocation).where(UserPermissionRevocation.user_id == target.id))
+    for code in sorted(revoked):
+        db.add(UserPermissionRevocation(user_id=target.id, permission_id=ids[code], revoked_by=actor.id))
+    db.flush()
+    after = effective_permissions(db, target)
+    record_change(db, target.id, actor.id, "permissions",
+                  {"extra": sorted(before_extra), "revoked": sorted(before_revoked)},
+                  {"extra": sorted(extra), "revoked": sorted(revoked)})
+    return after - before, before - after
+
+
+def set_extra_permissions(db: Session, actor: User, target: User, codes: set[str]) -> None:
+    """Older form: only the extra permissions (what was taken away stays)."""
+    set_person_permissions(db, actor, target, codes)
 
 
 def set_active(db: Session, actor: User, target: User, active: bool) -> None:
@@ -154,6 +211,8 @@ def set_role_permissions(db: Session, actor: User, role: Role, codes: set[str]) 
     """Change what a role can do. Not your own role (that would change your own permissions)."""
     if role.kind == "admin":
         raise ApiError(403, "The admin role always has every permission.")
+    if role.kind == "supervisor" and actor.role != "admin":
+        raise ApiError(403, "Only an admin can change what supervisor roles may do.", code="not_allowed")
     if actor.role_id == role.id:
         raise ApiError(403, "You cannot change the permissions of your own role.", code="not_self")
     unknown = codes - set(PERMISSIONS)

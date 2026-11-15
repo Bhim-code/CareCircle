@@ -9,36 +9,43 @@ To add a permission: add it here, check it in an endpoint, and add a migration
 that inserts it (see migrations/versions/*_roles_permissions.py).
 """
 
+# Section headings shown in the admin panel, saying which app the permission is used in.
+WEB = "Web app (admin panel)"
+RECORDS = "Mobile app: health records and documents"
+TASKS = "Care tasks (mobile app and web app)"
+MEDICINES = "Medicines (mobile app and web app)"
+APP_OF_GROUP = {WEB: "web", RECORDS: "mobile", TASKS: "both", MEDICINES: "both"}
+
 # code -> (group, plain description shown in the admin panel)
 PERMISSIONS: dict[str, tuple[str, str]] = {
     # Admin panel
-    "panel.access": ("Admin panel", "Sign in to the admin panel"),
-    "people.view": ("Admin panel", "See the list of people and their profiles"),
-    "people.create": ("Admin panel", "Create accounts"),
-    "people.edit": ("Admin panel", "Edit profile details and photos"),
-    "people.deactivate": ("Admin panel", "Turn accounts off and on (delete = turn off)"),
-    "roles.assign": ("Admin panel", "Change a person's role"),
-    "permissions.grant": ("Admin panel", "Give or remove a person's extra permissions"),
-    "roles.manage": ("Admin panel", "Create roles and choose their permissions"),
-    "records.view": ("Admin panel", "Open patients' records, reminders and documents"),
-    "records.export": ("Admin panel", "Export records and reminders to CSV"),
-    "audit.view": ("Admin panel", "See the access log"),
-    "tasks.manage": ("Admin panel", "Plan clients' daily care tasks"),
-    "company.settings": ("Admin panel", "Change the company's settings, such as when a dose counts as missed"),
+    "panel.access": (WEB, "Sign in to the admin panel"),
+    "people.view": (WEB, "See the list of people and their profiles"),
+    "people.create": (WEB, "Create accounts"),
+    "people.edit": (WEB, "Edit profile details and photos"),
+    "people.deactivate": (WEB, "Turn accounts off and on (delete = turn off)"),
+    "roles.assign": (WEB, "Change a person's role"),
+    "permissions.grant": (WEB, "Give or remove permissions for one person (supervisors: patients and caregivers; admins: supervisors too)"),
+    "roles.manage": (WEB, "Create roles and choose their permissions"),
+    "records.view": (WEB, "Open patients' records, reminders and documents"),
+    "records.export": (WEB, "Export records and reminders to CSV"),
+    "audit.view": (WEB, "See the access log"),
+    "tasks.manage": (WEB, "Plan clients' daily care tasks"),
+    "company.settings": (WEB, "Change the company's settings, such as when a dose counts as missed"),
     # App
-    "entries.write.medical": ("App", "Write medical records"),
-    "entries.write.behavioural": ("App", "Write behavioural records"),
-    "entries.write.incident": ("App", "Write incident records"),
-    "entries.write.medication": ("App", "Write medication records"),
-    "documents.upload": ("App", "Upload health documents (own, or for linked patients)"),
-    "documents.view": ("App", "Open health documents (own, or of linked patients)"),
-    "tasks.view": ("Care tasks", "See the care plan and what was done each day"),
-    "tasks.complete": ("Care tasks", "Mark care tasks done or skipped, and log extra work"),
-    "medicines.manage": ("Medicines", "Add medicines, change their dosage and stop them (linked patients in the app; the company's patients in the admin panel)"),
-    "tasks.plan": ("Care tasks", "Add care tasks for linked clients from the app (and edit own ones; only supervisors remove tasks)"),
+    "entries.write.medical": (RECORDS, "Write medical records"),
+    "entries.write.behavioural": (RECORDS, "Write behavioural records"),
+    "entries.write.incident": (RECORDS, "Write incident records"),
+    "entries.write.medication": (RECORDS, "Write medication records"),
+    "documents.upload": (RECORDS, "Upload health documents (own, or for linked patients)"),
+    "documents.view": (RECORDS, "Open health documents (own, or of linked patients)"),
+    "tasks.view": (TASKS, "See the care plan and what was done each day"),
+    "tasks.complete": (TASKS, "Mark care tasks done or skipped, and log extra work"),
+    "medicines.manage": (MEDICINES, "Add medicines, change their dosage and stop them (linked patients in the app; the company's patients in the admin panel)"),
+    "tasks.plan": (TASKS, "Add care tasks for linked clients from the app (and edit own ones; only supervisors remove tasks)"),
 }
 
-PANEL_PERMISSIONS = [code for code, (group, _) in PERMISSIONS.items() if group == "Admin panel"]
+PANEL_PERMISSIONS = [code for code, (group, _) in PERMISSIONS.items() if group == WEB]
 
 # What each kind of role means to the app. A role's kind decides the screens and data
 # (a 'patient' kind has reminders; a 'caregiver' kind can be linked to patients);
