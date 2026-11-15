@@ -40,7 +40,8 @@ DOCUMENT_CATEGORIES = ("prescription", "lab_report", "imaging", "discharge_summa
 ENTRY_KINDS = ("medical", "behavioural", "incident", "medication")
 SEVERITIES = ("minor", "moderate", "serious")
 MOODS = ("calm", "happy", "anxious", "confused", "agitated", "withdrawn")
-ALERT_CHANNELS = ("email", "call", "push")
+# "panel": a notification on the admin panel's bell.
+ALERT_CHANNELS = ("email", "call", "push", "panel")
 
 SHORT_TEXT = 100
 LONG_TEXT = 2000

@@ -56,6 +56,16 @@ def add(db: Session, recipients: list[User], kind: str, title: str, body: str,
     return pushes
 
 
+MISSED_DOSE = "dose.missed"
+
+
+def missed_dose_for_supervisor(db: Session, supervisor_id: uuid.UUID, patient_id: uuid.UUID,
+                               patient_name: str, message: str) -> None:
+    """A missed-dose alert on a supervisor's bell (the jobs program; the caller commits)."""
+    db.add(Notification(user_id=supervisor_id, kind=MISSED_DOSE, title=f"{patient_name} missed a dose",
+                        body=message, about_user_id=patient_id))
+
+
 def send_pushes(db: Session, pushes: list[tuple[uuid.UUID, str, str]]) -> None:
     """Best effort, after the change is saved: a push that fails never undoes the change."""
     for user_id, title, body in pushes:

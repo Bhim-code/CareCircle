@@ -39,3 +39,7 @@ def database_is_reachable() -> bool:
         return True
     except Exception:
         return False
+
+
+# Every session announces what it saves to open admin pages (live updates).
+import app.services.live  # noqa: E402,F401

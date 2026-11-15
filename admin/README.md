@@ -30,9 +30,9 @@ Patients and caregivers are refused; they use the app. The port must match
 | Patient: Care plan | Plan a client's daily tasks (time or any time, weekdays, instructions); change or remove them; shows who added each task. To let a caregiver add tasks from the app, tick "Add care tasks…" on their profile (or for the Caregiver role). Caregivers can add and edit their own tasks; only supervisors remove tasks. |
 | People | Everyone in the company, with tabs (Waiting for a role, Patients, Caregivers, Supervisors). Each row: photo, role picker, on/off switch, Profile, Edit, Delete. "Add person" creates an account and emails a set-password link. |
 | Profile | Photo, details (phone, date of birth, address, emergency contact, notes), role, permissions (from the role, plus extra ones for this person), history of every change |
-| Roles & permissions | A grid of roles × permissions, grouped by where they are used (Web app (admin panel), Mobile app, both); tick or untick to change what a role can do; create roles (e.g. "Night nurse"). Admin roles always have everything; supervisor roles are changed by admins only; a – means it does not apply (the web app is for supervisors). |
+| Roles & permissions | The roles on the left; the chosen role's permissions on the right, grouped by where they are used (Web app (admin panel), Mobile app, both), each with an on/off switch and an "x of y on" count. Only permissions that mean something for that kind of role are shown (patients and caregivers never use the web app). Changes wait in a bar at the bottom (Save changes / Undo) and are confirmed before saving. "New role" opens a dialog: name, who it is for (caregiver, patient, supervisor) and what to start from. Admin roles always have everything; supervisor roles are changed by admins only; a lock marks roles you cannot change. |
 | Person: Permissions | Ticked = what the person may do now. Untick to take a role permission away from only this person, tick to give an extra one; a confirmation lists the changes. Supervisors: patients and caregivers; admins: supervisors too. |
-| Overview | 7-day adherence circle, today's doses (taken, due, missed, upcoming), totals, for your company (supervisor) or all companies (admin) |
+| Overview | 7-day adherence circle, today's doses (taken, due, missed, upcoming), what needs attention, a line of the doses confirmed each day for the last 14 days (hover or use the arrow keys for a day's numbers; days with nothing due are gaps) compared with the week before, and totals, for your company (supervisor) or all companies (admin) |
 | Patients | Search, then open a patient: details, caregivers, medicines, adherence |
 | Caregivers | Every caregiver of the company, each with an on/off switch; open one to see the patients they look after |
 | Patient: Records | Written records, filtered by kind and dates, with CSV export |
@@ -42,7 +42,9 @@ Patients and caregivers are refused; they use the app. The port must match
 | Companies | Admin only: create companies, see their size and their missed-dose alert times |
 | CareCircle logo | Admin only: upload the CareCircle logo (wide, with the name) and symbol (square), or go back to the built-in ones. The panel and the app load them from `GET /branding`, so a change needs no new app release. |
 | Company settings | Supervisors (permission `company.settings`): the company logo (shown at the top of the menu, on Companies and in the app), and when a dose counts as missed and the caregivers are alerted (default 10 minutes), and how much later the supervisors are alerted (default 5). Admins reach it from Companies. |
-| Notifications | A bell at the top right (icon only) with a red count. When something new arrives, the bell swings and a card drops down under it for 8 seconds (no motion if the computer asks for reduced motion). Click the bell for the latest six, mark them read, or open "See all notifications". For example "Sam's permissions changed", when an admin or another supervisor changes what someone in the company may do. |
+| Notifications | A bell at the top right (icon only) with a red count. When something new arrives, the bell swings and a card drops down under it for 8 seconds (no motion if the computer asks for reduced motion). Click the bell for the latest six, mark them read, or open "See all notifications". For example "Sam's permissions changed", when an admin or another supervisor changes what someone in the company may do, or "Ana missed a dose" when a dose is still not confirmed after the alert times. |
+| Live | The panel keeps a WebSocket open to the API (`/notifications/live`) and every page listens for the parts it shows. The bell rings the moment a notification is saved (and other open tabs update when you read them). Overview, Today, People, Patients, Caregivers, a profile, every patient tab (records, documents, medicines, reminders, care plan), Roles & permissions, Notifications, Companies and Company settings reload by themselves when someone else changes them, keeping your scroll place. They never reload while you type, while a dialog is open, or over changes you have not saved (a message says someone else changed the page). A green "Live" next to the date shows it is connected; it reconnects by itself, and the bell is still checked every 30 seconds. |
+| Light and dark | The sun / moon button at the top right (and on the sign-in page). The choice is kept in this browser; without one, the panel follows the computer's setting. |
 | Access log | Who looked at which patient's data and when, including refused attempts |
 
 Every patient page and export is written to the access log by the API.
@@ -57,9 +59,16 @@ Every patient page and export is written to the access log by the API.
 - No third-party requests: the font and CSS are served from this folder.
 - When deployed, serve this folder over HTTPS and set `config.js` to the HTTPS API
   address. Also add that address to the `connect-src` and `img-src` entries of the
-  Content-Security-Policy in `index.html`.
+  Content-Security-Policy in `index.html` (for `connect-src`, also its `wss://` form,
+  for the live updates).
+- The live socket carries no personal data: only "something changed". The page then
+  loads it through the normal API, with the normal permission checks.
 
 ## Changing the styles
+
+Colours are CSS variables in `src/styles.css` (`:root` for light, `html.dark` for dark),
+so a colour is changed in one place for both. `assets/theme.js` applies dark mode before
+the page draws.
 
 `assets/app.css` is built from Tailwind and committed, so nobody needs Node to run
 the panel. After changing classes in `index.html` or `app.js`:

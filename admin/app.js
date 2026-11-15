@@ -147,6 +147,12 @@ const ICONS = {
   menu: ['M4 6h16', 'M4 12h16', 'M4 18h16'],
   panelLeft: [['rect', { x: 3, y: 3, width: 18, height: 18, rx: 2 }], 'M9 3v18', 'm16 15-3-3 3-3'],
   panelOpen: [['rect', { x: 3, y: 3, width: 18, height: 18, rx: 2 }], 'M9 3v18', 'm14 9 3 3-3 3'],
+  sun: [['circle', { cx: 12, cy: 12, r: 4 }], 'M12 2v2', 'M12 20v2', 'm4.93 4.93 1.41 1.41', 'm17.66 17.66 1.41 1.41', 'M2 12h2', 'M20 12h2', 'm6.34 17.66-1.41 1.41', 'm19.07 4.93-1.41 1.41'],
+  moon: ['M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'],
+  trendUp: ['M16 7h6v6', 'm22 7-8.5 8.5-5-5L2 17'],
+  trendDown: ['M16 17h6v-6', 'm22 17-8.5-8.5-5 5L2 7'],
+  chart: ['M3 3v16a2 2 0 0 0 2 2h16', 'm19 9-5 5-4-4-3 3'],
+  chevron: ['m9 18 6-6-6-6'],
   save: ['M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z', 'M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7', 'M7 3v4a1 1 0 0 0 1 1h7'],
 };
 
@@ -226,10 +232,10 @@ function ring(value, size = 168, label = 'doses confirmed, last 7 days') {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const box = svg('svg', { width: size, height: size, viewBox: `0 0 ${size} ${size}`, 'aria-hidden': 'true' });
-  box.append(svg('circle', { cx: size / 2, cy: size / 2, r, fill: 'none', stroke: '#E1E4EA', 'stroke-width': stroke }));
-  const arc = svg('circle', { cx: size / 2, cy: size / 2, r, fill: 'none', stroke: '#2E6A5C',
+  box.append(svg('circle', { cx: size / 2, cy: size / 2, r, fill: 'none', class: 'stroke-rule', 'stroke-width': stroke }));
+  const arc = svg('circle', { cx: size / 2, cy: size / 2, r, fill: 'none', stroke: 'currentColor',
     'stroke-width': stroke, 'stroke-linecap': 'round', 'stroke-dasharray': c, 'stroke-dashoffset': c,
-    transform: `rotate(-90 ${size / 2} ${size / 2})`, class: 'ring-arc' });
+    transform: `rotate(-90 ${size / 2} ${size / 2})`, class: 'ring-arc text-sage' });
   box.append(arc);
   if (value !== null && value !== undefined) {
     requestAnimationFrame(() => requestAnimationFrame(() => arc.setAttribute('stroke-dashoffset', c * (1 - value))));
@@ -494,6 +500,150 @@ async function notificationsPage(root) {
     list]));
 }
 
+// --- Light and dark ---------------------------------------------------------------------
+
+const isDark = () => document.documentElement.classList.contains('dark');
+
+function setTheme(dark) {
+  const root = document.documentElement;
+  root.classList.add('theme-switching');
+  root.classList.toggle('dark', dark);
+  try { localStorage.setItem('cc.theme', dark ? 'dark' : 'light'); } catch { /* fine */ }
+  setTimeout(() => root.classList.remove('theme-switching'), 300);
+  document.querySelectorAll('.theme-btn').forEach((btn) => {
+    btn.setAttribute('aria-label', dark ? 'Use light mode' : 'Use dark mode');
+    btn.title = btn.getAttribute('aria-label');
+    btn.setAttribute('aria-pressed', String(dark));
+    btn.replaceChildren(ic(dark ? 'sun' : 'moon', 'theme-turn h-5 w-5'));
+  });
+  document.dispatchEvent(new CustomEvent('themechange'));
+}
+
+/** The sun / moon button: switches light and dark, and remembers it in this browser. */
+function themeControl(extra = '') {
+  const dark = isDark();
+  return h('button', { type: 'button', class: `theme-btn grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink hover:text-sage-dark ${extra}`,
+    'aria-label': dark ? 'Use light mode' : 'Use dark mode', title: dark ? 'Use light mode' : 'Use dark mode', 'aria-pressed': String(dark),
+    onclick: () => setTheme(!isDark()) }, ic(dark ? 'sun' : 'moon', 'h-5 w-5'));
+}
+
+// Without a saved choice, follow the computer when it switches (e.g. at sunset).
+try {
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+    let saved = null;
+    try { saved = localStorage.getItem('cc.theme'); } catch { /* fine */ }
+    if (!saved) { document.documentElement.classList.toggle('dark', e.matches); document.dispatchEvent(new CustomEvent('themechange')); }
+  });
+} catch { /* old browser */ }
+
+// --- Live updates (WebSocket) -------------------------------------------------------------
+// The server says the moment something changes: a new notification for me, or doses, care
+// tasks or people in my company. The page then reloads that part through the normal API.
+// If the socket is down, the 30-second check above still finds notifications.
+
+let liveSocket = null;
+let liveRetryMs = 1000;
+let liveTimer = null;
+let liveUp = false;
+
+function setLiveState(up) {
+  liveUp = up;
+  document.querySelectorAll('.live-state').forEach((el) => {
+    el.classList.toggle('hidden', !up);
+  });
+}
+
+function connectLive() {
+  const s = session.get();
+  if (!s || liveSocket || !API) return;
+  clearTimeout(liveTimer);
+  let ws;
+  try { ws = new WebSocket(`${API.replace(/^http/i, 'ws')}/notifications/live`); } catch { return; }
+  liveSocket = ws;
+  ws.addEventListener('open', () => {
+    const now = session.get();
+    if (now) ws.send(JSON.stringify({ token: now.accessToken })); else ws.close();
+  });
+  ws.addEventListener('message', (event) => {
+    let message;
+    try { message = JSON.parse(event.data); } catch { return; }
+    if (message.type === 'ready') { liveRetryMs = 1000; setLiveState(true); checkNotifications(); }
+    else if (message.type === 'changed') onLiveChange(message.topics || []);
+  });
+  ws.addEventListener('close', async (event) => {
+    if (liveSocket === ws) liveSocket = null;
+    setLiveState(false);
+    if (!session.get() || event.code === 4429 || ws.cc_stopped) return;
+    // 4401: my access token ran out (they last 15 minutes): get a new one, then reconnect.
+    if (event.code === 4401) {
+      refreshing = refreshing || refreshTokens().finally(() => { refreshing = null; });
+      if (!(await refreshing)) return;
+    }
+    liveTimer = setTimeout(connectLive, liveRetryMs);
+    liveRetryMs = Math.min(liveRetryMs * 2, 30000);
+  });
+}
+
+function disconnectLive() {
+  clearTimeout(liveTimer);
+  if (liveSocket) { liveSocket.cc_stopped = true; liveSocket.close(); liveSocket = null; }
+  setLiveState(false);
+}
+
+// Which pages show what. A page reloads quietly when one of its topics changes.
+// "roles" and "people" also change what I may do, so most pages listen to "roles".
+const LIVE_TOPICS = {
+  '/overview': ['doses', 'tasks', 'records', 'people', 'roles'],
+  '/today': ['tasks', 'people', 'roles'],
+  '/people': ['people', 'roles'], '/patients': ['doses', 'people', 'roles'], '/caregivers': ['people', 'roles'],
+  '/roles': ['roles', 'people'], '/notifications': ['notification'],
+  '/companies': ['company', 'people'], '/company': ['company'],
+};
+const PATIENT_TAB_TOPICS = { records: ['records'], documents: ['records'], medicines: ['doses'], reminders: ['doses'], plan: ['tasks'] };
+
+function pageTopics(path) {
+  if (LIVE_TOPICS[path]) return LIVE_TOPICS[path];
+  const patient = /^\/patients\/[0-9a-f-]{36}(?:\/(\w+))?$/i.exec(path);
+  if (patient) return [...(PATIENT_TAB_TOPICS[patient[1] || 'records'] || []), 'people', 'roles'];
+  if (/^\/(people|caregivers)\/[0-9a-f-]{36}$/i.test(path)) return ['people', 'roles', 'records'];
+  return ['roles'];  // e.g. the access log: only what I may do
+}
+
+// Edits not saved yet on this page (typed text, ticked boxes, flipped switches). A live
+// reload would throw them away, so it waits and says so instead.
+let unsavedEdits = false;
+const markUnsaved = () => { unsavedEdits = true; };
+document.addEventListener('input', (e) => { if (e.target.closest && e.target.closest('#main')) markUnsaved(); });
+document.addEventListener('change', (e) => { if (e.target.closest && e.target.closest('#main')) markUnsaved(); });
+
+let liveRefreshTimer = null;
+let lastLiveRender = 0;
+let toldAboutChanges = false;
+
+function onLiveChange(topics) {
+  if (topics.includes('notification')) checkNotifications();
+  const path = (location.hash.slice(1) || '/overview').split('?')[0];
+  if (!topics.some((t) => pageTopics(path).includes(t))) return;
+  clearTimeout(liveRefreshTimer);
+  // Wait a moment so a burst of changes reloads once, and never more than every 3 seconds.
+  const wait = Math.max(1200, 3000 - (Date.now() - lastLiveRender));
+  liveRefreshTimer = setTimeout(function refresh() {
+    if (unsavedEdits) {
+      if (!toldAboutChanges) { toast('Someone else changed this page. Save or undo your changes to see theirs.'); toldAboutChanges = true; }
+      liveRefreshTimer = setTimeout(refresh, 4000);
+      return;
+    }
+    // Not while a dialog is open, someone is typing, or the tab is hidden: try again shortly.
+    const busy = document.querySelector('dialog[open]')
+      || (document.activeElement && document.activeElement.closest && document.activeElement.closest('#main input, #main select, #main textarea'));
+    if (busy || document.hidden) { liveRefreshTimer = setTimeout(refresh, 4000); return; }
+    lastLiveRender = Date.now();
+    render({ quiet: true });
+  }, wait);
+}
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden && session.get() && !liveSocket) connectLive(); });
+
 function shell(current, content) {
   const s = session.get();
   const user = s && s.user;
@@ -517,6 +667,7 @@ function shell(current, content) {
     class: 'grid h-9 w-9 shrink-0 place-items-center rounded-md text-muted hover:bg-white hover:text-ink',
     'aria-label': 'Sign out', title: 'Sign out',
     onclick: async () => {
+      disconnectLive();
       try { await api('/auth/sign-out', { method: 'POST', retry: false }); } catch { /* already ended */ }
       session.clear();
       go('#/sign-in', 'You are signed out.');
@@ -550,13 +701,16 @@ function shell(current, content) {
   const topBar = h('div', { class: 'glass sticky top-3 z-30 mb-8 hidden items-center justify-between gap-4 rounded-2xl px-3 py-2 md:flex' },
     h('div', { class: 'flex items-center gap-3' }, desktopToggle,
       h('div', { class: 'topbar-brand' }, brandLogo()),
-      h('p', { class: 'inline-flex items-center gap-2 text-sm text-muted' }, ic('today'), today)),
-    bellControl());
+      h('p', { class: 'inline-flex items-center gap-2 text-sm text-muted' }, ic('today'), today,
+        h('span', { class: `live-state ml-2 inline-flex items-center gap-1.5 rounded-full bg-taken/10 px-2 py-0.5 text-xs font-bold text-taken ${liveUp ? '' : 'hidden'}`,
+          title: 'Changes show here as they happen, without reloading.' },
+        h('span', { class: 'live-dot h-1.5 w-1.5 rounded-full bg-taken', 'aria-hidden': 'true' }), 'Live'))),
+    h('div', { class: 'flex items-center gap-2' }, themeControl('hover:bg-white'), bellControl()));
 
   return h('div', { class: 'min-h-screen' },
     // Phones: a slim bar with the logo, the bell and the menu button.
     h('header', { class: 'flex items-center justify-between gap-3 border-b border-rule bg-paper px-4 py-3 md:hidden' },
-      brandLogo(), h('div', { class: 'flex items-center gap-2' }, bellControl(), menuButton)),
+      brandLogo(), h('div', { class: 'flex items-center gap-1' }, themeControl(), bellControl(), menuButton)),
     h('div', { class: 'nav-backdrop', 'aria-hidden': 'true', onclick: () => setNavOpen(false) }),
     h('aside', { id: 'side-nav', class: 'side-nav flex flex-col border-r border-rule bg-paper px-4 py-6 md:py-7' },
       h('div', { class: 'flex items-center justify-between gap-3 px-3' }, brandLogo(), closeDrawer),
@@ -581,8 +735,10 @@ async function loadBranding() {
 }
 
 function brandLogo() {
-  if (branding) {
-    return h('img', { src: photoSrc(branding.logo.uri), alt: branding.appName, class: 'h-7 w-auto max-w-[12rem] object-contain object-left' });
+  if (branding && branding.logo.custom) {
+    // An uploaded logo may have dark lettering: in dark mode it sits on a light chip.
+    return h('span', { class: 'inline-flex rounded-md dark:bg-[#F6F7F9] dark:px-2 dark:py-1' },
+      h('img', { src: photoSrc(branding.logo.uri), alt: branding.appName, class: 'h-7 w-auto max-w-[12rem] object-contain object-left' }));
   }
   return h('div', { class: 'flex items-center gap-2' }, brandMark(), h('span', { class: 'text-lg font-bold' }, 'CareCircle'));
 }
@@ -639,7 +795,7 @@ function brandMark() {
   const ring = (cx, color, extra = {}) => svg('circle', { cx, cy: 32, r: 15, fill: 'none', stroke: color, 'stroke-width': 6.5, ...extra });
   const clip = svg('clipPath', { id: 'brand-top' });
   clip.append(svg('rect', { x: 26, y: 0, width: 40, height: 26 }));
-  box.append(ring(24, '#2E6A5C'), ring(40, '#7FB5A6'), clip, ring(24, '#2E6A5C', { 'clip-path': 'url(#brand-top)' }));
+  box.append(ring(24, 'rgb(var(--c-sage))'), ring(40, '#7FB5A6'), clip, ring(24, 'rgb(var(--c-sage))', { 'clip-path': 'url(#brand-top)' }));
   return box;
 }
 
@@ -749,7 +905,8 @@ function signInPage(notice) {
   h('div', { class: 'space-y-1' }, h('label', { for: 'password', class: 'font-bold' }, 'Password'), withIcon('lock', password)),
   message, submit);
 
-  return h('main', { id: 'main', class: 'grid min-h-screen place-items-center px-4 py-10' },
+  return h('main', { id: 'main', class: 'relative grid min-h-screen place-items-center px-4 py-10' },
+    h('div', { class: 'absolute right-4 top-4' }, themeControl('hover:bg-white')),
     h('div', { class: 'w-full max-w-md' },
       h('div', { class: 'mb-6 flex justify-center' }, brandLogo()),
       h('div', { class: 'rounded-xl border border-rule bg-white p-8 shadow-[0_1px_2px_rgba(28,36,51,0.06)]' },
@@ -759,6 +916,159 @@ function signInPage(notice) {
         form),
       h('p', { class: 'mt-5 flex items-start justify-center gap-2 text-center text-sm text-muted' }, ic('shield', 'mt-0.5 h-4 w-4'),
         'Every patient record you open is written to the access log.')));
+}
+
+/** Day labels for the trend: "Tue, Nov 10" in this browser's language. */
+const fmtDay = (iso, opts = { weekday: 'short', month: 'short', day: 'numeric' }) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, opts);
+
+/** Share confirmed over a run of days (null when nothing was due). */
+function shareOf(points) {
+  const due = points.reduce((n, p) => n + p.due, 0);
+  return due ? points.reduce((n, p) => n + p.taken, 0) / due : null;
+}
+
+/**
+ * The daily adherence line (one series, so no legend: the tile's title names it).
+ * Drawn at the box's real width and redrawn when it changes, so labels never shrink.
+ * Days with nothing due are gaps, not zeros. Hover or arrow keys show a day's numbers;
+ * a hidden table gives screen readers every value.
+ */
+function trendChart(points) {
+  const box = h('div', { class: 'relative mt-4 select-none outline-none', tabindex: '0',
+    'aria-label': 'Daily share of doses confirmed. Use the left and right arrow keys to read each day.' });
+  const tip = h('div', { class: 'pointer-events-none absolute z-10 hidden min-w-[11rem] rounded-lg border border-rule bg-white px-3 py-2 text-sm shadow-lg', 'aria-hidden': 'true' });
+  const spoken = h('p', { class: 'sr-only', 'aria-live': 'polite' });
+  const table = h('table', { class: 'sr-only' },
+    h('caption', {}, 'Doses confirmed per day, last 14 days'),
+    h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Day'), h('th', { scope: 'col' }, 'Confirmed'), h('th', { scope: 'col' }, 'Due'), h('th', { scope: 'col' }, 'Share'))),
+    h('tbody', {}, points.map((p) => h('tr', {}, h('th', { scope: 'row' }, fmtDay(p.day)), h('td', {}, p.taken), h('td', {}, p.due), h('td', {}, pct(p.rate))))));
+  let active = null;
+  let geom = null;
+
+  const describe = (p) => p.due ? `${p.taken} of ${p.due} ${p.due === 1 ? 'dose' : 'doses'} confirmed (${pct(p.rate)})` : 'No doses were due';
+
+  function show(i) {
+    if (!geom) return;
+    active = i;
+    const p = points[i];
+    const x = geom.x(i);
+    geom.cross.setAttribute('x1', x); geom.cross.setAttribute('x2', x);
+    geom.cross.classList.remove('hidden');
+    geom.dots.forEach((d) => d.setAttribute('r', d.dataset.i === String(i) ? 6 : 4));
+    tip.replaceChildren(h('p', { class: 'font-bold' }, i === points.length - 1 ? `Today, ${fmtDay(p.day, { month: 'short', day: 'numeric' })}` : fmtDay(p.day)),
+      h('p', { class: 'text-muted' }, describe(p)));
+    tip.classList.remove('hidden');
+    const left = Math.min(Math.max(x - tip.offsetWidth / 2, 0), geom.width - tip.offsetWidth);
+    tip.style.left = `${left}px`;
+    tip.style.top = `${Math.max(geom.y(p.rate ?? 0) - tip.offsetHeight - 14, -8)}px`;
+  }
+  function hide() {
+    active = null;
+    if (!geom) return;
+    geom.cross.classList.add('hidden');
+    geom.dots.forEach((d) => d.setAttribute('r', 4));
+    tip.classList.add('hidden');
+  }
+
+  function draw() {
+    const width = box.clientWidth;
+    if (!width) return;
+    const height = 200;
+    const pad = { left: 40, right: 12, top: 12, bottom: 28 };
+    const plotW = width - pad.left - pad.right;
+    const plotH = height - pad.top - pad.bottom;
+    const step = plotW / Math.max(points.length - 1, 1);
+    const x = (i) => pad.left + i * step;
+    const y = (v) => pad.top + (1 - v) * plotH;
+    const chart = svg('svg', { width, height, viewBox: `0 0 ${width} ${height}`, 'aria-hidden': 'true', class: 'block overflow-visible' });
+
+    // Recessive grid: 0, 50 and 100 per cent.
+    for (const v of [0, 0.5, 1]) {
+      chart.append(svg('line', { x1: pad.left, x2: width - pad.right, y1: y(v), y2: y(v), class: 'stroke-rule', 'stroke-width': 1 }));
+      const label = svg('text', { x: pad.left - 8, y: y(v) + 4, 'text-anchor': 'end', class: 'fill-muted text-[11px]' });
+      label.textContent = `${v * 100}%`;
+      chart.append(label);
+    }
+    // Day labels: as many as fit without touching; today is always named.
+    const every = Math.max(1, Math.ceil(56 / step));
+    points.forEach((p, i) => {
+      const last = i === points.length - 1;
+      if (!last && ((points.length - 1 - i) % every !== 0 || points.length - 1 - i < every)) return;
+      const label = svg('text', { x: x(i), y: height - 8, 'text-anchor': last ? 'end' : 'middle', class: `text-[11px] ${last ? 'fill-ink font-bold' : 'fill-muted'}` });
+      label.textContent = last ? 'Today' : fmtDay(p.day, { month: 'short', day: 'numeric' });
+      chart.append(label);
+    });
+
+    const cross = svg('line', { y1: pad.top, y2: pad.top + plotH, class: 'hidden stroke-muted', 'stroke-width': 1, 'stroke-dasharray': '3 3' });
+    chart.append(cross);
+
+    // The line, broken where a day had nothing due.
+    let run = [];
+    const runs = [];
+    points.forEach((p, i) => { if (p.rate === null) { if (run.length) runs.push(run); run = []; } else run.push(i); });
+    if (run.length) runs.push(run);
+    for (const r of runs) {
+      if (r.length < 2) continue;
+      const line = svg('path', { d: r.map((i, k) => `${k ? 'L' : 'M'}${x(i)},${y(points[i].rate)}`).join(' '),
+        fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', class: 'trend-line text-sage' });
+      chart.append(line);
+      requestAnimationFrame(() => line.style.setProperty('--len', String(Math.ceil(line.getTotalLength()))));
+    }
+    const dots = points.map((p, i) => p.rate === null ? null : svg('circle', { cx: x(i), cy: y(p.rate), r: 4,
+      fill: 'currentColor', class: 'text-sage stroke-white', 'stroke-width': 2, 'data-i': i })).filter(Boolean);
+    dots.forEach((d) => chart.append(d));
+
+    // Hover targets: one column per day, wider than the dot.
+    points.forEach((p, i) => {
+      chart.append(svg('rect', { x: x(i) - step / 2, y: 0, width: step, height, fill: 'transparent', 'data-i': i }));
+    });
+    chart.addEventListener('pointermove', (e) => {
+      const t = e.target.closest('rect[data-i]');
+      if (t) show(Number(t.dataset.i));
+    });
+    chart.addEventListener('pointerleave', hide);
+
+    geom = { x, y, cross, dots, width };
+    box.replaceChildren(chart, tip, spoken, table);
+    if (active !== null) show(active);
+  }
+
+  box.addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const last = points.length - 1;
+    const i = e.key === 'Home' ? 0 : e.key === 'End' ? last
+      : Math.min(last, Math.max(0, (active ?? last + (e.key === 'ArrowLeft' ? 1 : -1)) + (e.key === 'ArrowLeft' ? -1 : 1)));
+    show(i);
+    spoken.textContent = `${fmtDay(points[i].day)}: ${describe(points[i])}`;
+  });
+  box.addEventListener('blur', hide);
+  new ResizeObserver(() => draw()).observe(box);
+  return box;
+}
+
+/** The tile around the trend: the line, and how this week compares with the one before. */
+function trendTile(points, tileClass) {
+  const thisWeek = shareOf(points.slice(-7));
+  const lastWeek = shareOf(points.slice(0, 7));
+  let compare = null;
+  if (thisWeek !== null && lastWeek !== null) {
+    const diff = Math.round((thisWeek - lastWeek) * 100);
+    compare = h('p', { class: 'inline-flex items-center gap-2 text-sm text-muted' },
+      ic(diff > 0 ? 'trendUp' : diff < 0 ? 'trendDown' : 'activity', `h-4 w-4 ${diff > 0 ? 'text-taken' : diff < 0 ? 'text-missed' : 'text-muted'}`),
+      diff === 0 ? `Same as the week before (${pct(lastWeek)})`
+        : `${diff > 0 ? 'Up' : 'Down'} ${Math.abs(diff)} ${Math.abs(diff) === 1 ? 'point' : 'points'} on the week before (${pct(lastWeek)})`);
+  }
+  const anyDue = points.some((p) => p.due);
+  return h('section', { class: `rounded-2xl border border-rule bg-white p-5 ${tileClass}`, 'aria-labelledby': 'trend-title' },
+    h('div', { class: 'flex flex-wrap items-center justify-between gap-3' },
+      h('div', { class: 'flex items-center gap-3' }, iconBadge('chart'),
+        h('div', {}, h('h2', { id: 'trend-title', class: 'text-lg font-bold leading-tight' }, 'Doses confirmed, day by day'),
+          h('p', { class: 'text-sm text-muted' }, 'Last 14 days'))),
+      compare),
+    anyDue ? trendChart(points)
+      : h('p', { class: 'mt-6 rounded-xl bg-paper px-4 py-8 text-center text-muted' }, 'No doses were due in the last 14 days, so there is nothing to draw yet.'));
 }
 
 async function overviewPage(root) {
@@ -805,6 +1115,7 @@ async function overviewPage(root) {
       needs.length ? needs.map((n) => h('div', { class: `col-span-2 flex [&>a]:w-full ${needs.length === 1 ? '' : 'sm:col-span-1'}` }, n))
         : tile('col-span-2 flex items-center gap-3', iconBadge('check'),
           h('div', {}, h('p', { class: 'font-bold' }, 'Nothing needs attention'), h('p', { class: 'text-sm text-muted' }, 'No missed care tasks and nobody waiting for a role.'))),
+      data.adherenceTrend ? trendTile(data.adherenceTrend, 'col-span-2 lg:col-span-4') : null,
       stat(data.patients, 'active patients', 'patient', can('records.view') ? '#/patients' : null),
       stat(data.caregivers, 'active caregivers', 'caregiver', can('people.view') ? '#/caregivers' : null),
       stat(data.activeLinks, 'caregiver links', 'link', null),
@@ -1193,7 +1504,7 @@ function permissionsSection(u, p, catalog, reload) {
     if (locked) {
       return h('div', { class: 'flex items-start gap-3 rounded-md px-3 py-2.5' }, permMark(has.has(c.code), has.has(c.code) ? 'Has this' : 'Does not have this'), text);
     }
-    const box = h('input', { type: 'checkbox', id: `perm-${c.code}`, class: 'mt-0.5 h-5 w-5 shrink-0 accent-[#2E6A5C]',
+    const box = h('input', { type: 'checkbox', id: `perm-${c.code}`, class: 'mt-0.5 h-5 w-5 shrink-0 accent-sage',
       checked: has.has(c.code) ? true : null });
     boxes[c.code] = box;
     return h('label', { for: `perm-${c.code}`, class: 'flex cursor-pointer items-start gap-3 rounded-md px-3 py-2.5 hover:bg-paper' }, box, text);
@@ -1250,118 +1561,236 @@ function confirmPermissionChange(u, change, catalog) {
   return confirmAction(`Are you sure you want to change ${u.name}'s permissions?`, lines.join(' '), 'Yes, save and notify');
 }
 
+const KIND_ICON = { patient: 'patient', caregiver: 'caregiver', supervisor: 'shield', admin: 'lock' };
+const KIND_HELP = {
+  patient: 'Gets medicine reminders and keeps their own records in the app.',
+  caregiver: 'Looks after linked patients in the app: doses, records and care tasks.',
+  supervisor: 'Runs the care team from this admin panel.',
+};
+
+/** Does this permission mean anything for people of this kind? The web app is staff only. */
+const appliesTo = (c, kind) => !(c.app === 'web' && (kind === 'patient' || kind === 'caregiver'));
+
+/** A labelled on/off switch. */
+function toggleSwitch(on, label, onChange) {
+  const btn = h('button', { type: 'button', role: 'switch', class: 'switch', 'aria-checked': String(on), 'aria-label': label });
+  btn.addEventListener('click', () => {
+    const next = btn.getAttribute('aria-checked') !== 'true';
+    btn.setAttribute('aria-checked', String(next));
+    onChange(next);
+  });
+  return btn;
+}
+
+/** "New role" in a dialog: name, what kind of person it is for, and where to start. */
+function newRoleDialog(roles, onCreated) {
+  const dialog = h('dialog', { class: 'w-[min(34rem,calc(100%-2rem))] rounded-2xl bg-white p-0 text-ink shadow-2xl', 'aria-labelledby': 'new-role-title' });
+  const name = h('input', { id: 'role-name', maxlength: 60, class: `${inputClass} w-full`, placeholder: 'For example: Night nurse', autocomplete: 'off' });
+  const msg = h('p', { role: 'alert', class: 'min-h-[1.25rem] text-sm text-missed' });
+  let kind = 'caregiver';
+  const start = h('select', { id: 'role-start', class: `${inputClass} w-full` });
+  const fillStart = () => start.replaceChildren(
+    h('option', { value: '' }, kind === 'supervisor' ? 'Only "Sign in to the admin panel"' : 'No permissions yet'),
+    roles.filter((r) => r.kind === kind).map((r) => h('option', { value: r.id }, `The same as ${r.name}`)));
+  const kindCards = h('div', { class: 'grid gap-2 sm:grid-cols-3', role: 'radiogroup', 'aria-labelledby': 'role-kind-label' },
+    ['caregiver', 'patient', 'supervisor'].map((k) => {
+      const input = h('input', { type: 'radio', name: 'role-kind', value: k, class: 'peer sr-only', checked: k === kind ? true : null,
+        onchange: () => { kind = k; fillStart(); } });
+      return h('label', { class: 'block cursor-pointer' }, input,
+        h('span', { class: 'flex h-full flex-col gap-2 rounded-xl border border-rule p-3 transition-colors hover:border-sage peer-checked:border-sage peer-checked:bg-sage-soft peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-sage' },
+          h('span', { class: 'flex items-center gap-2 font-bold' }, ic(KIND_ICON[k], 'h-4 w-4 text-sage-dark'), KIND_NAME[k]),
+          h('span', { class: 'text-xs leading-snug text-muted' }, KIND_HELP[k])));
+    }));
+  fillStart();
+  const close = () => { dialog.close(); dialog.remove(); };
+  const form = h('form', { class: 'p-6', novalidate: true, onsubmit: async (e) => {
+    e.preventDefault();
+    msg.textContent = '';
+    if (!name.value.trim()) { msg.textContent = 'Give the role a name.'; name.focus(); return; }
+    const source = roles.find((r) => r.id === start.value);
+    try {
+      const created = await api('/admin/roles', { method: 'POST', body: { name: name.value.trim(), kind,
+        permissions: source ? source.permissions : (kind === 'supervisor' ? ['panel.access'] : []) } });
+      close();
+      toast(`${created.name} role created. Switch on what it may do.`);
+      onCreated(created);
+    } catch (err) { msg.textContent = Object.values(err.fields || {})[0] || err.message; }
+  } },
+  h('div', { class: 'flex items-start justify-between gap-4' },
+    h('div', { class: 'flex items-center gap-3' }, iconBadge('plus'),
+      h('div', {}, h('h2', { id: 'new-role-title', class: 'text-xl font-bold' }, 'New role'),
+        h('p', { class: 'text-sm text-muted' }, 'You can change its permissions after creating it.'))),
+    h('button', { type: 'button', class: 'grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted hover:bg-paper hover:text-ink', 'aria-label': 'Close', onclick: close }, ic('x'))),
+  h('div', { class: 'mt-6 space-y-1.5' }, h('label', { for: 'role-name', class: 'font-bold' }, 'Name'), name),
+  h('div', { class: 'mt-5 space-y-1.5' }, h('p', { id: 'role-kind-label', class: 'font-bold' }, 'Who is it for?'), kindCards),
+  h('div', { class: 'mt-5 space-y-1.5' }, h('label', { for: 'role-start', class: 'font-bold' }, 'Start with'), start),
+  h('div', { class: 'mt-4' }, msg),
+  h('div', { class: 'mt-2 flex justify-end gap-3' },
+    h('button', { type: 'button', class: buttonClass, onclick: close }, 'Cancel'),
+    h('button', { class: primaryClass }, ic('plus'), 'Create role')));
+  dialog.append(form);
+  dialog.addEventListener('cancel', () => setTimeout(() => dialog.remove(), 0));
+  document.body.append(dialog);
+  dialog.showModal();
+  name.focus();
+}
+
 async function rolesPage(root) {
   const [roles, catalog] = await Promise.all([api('/admin/roles'), api('/admin/permissions')]);
   const me = session.get();
-  // Why a role's column cannot be changed by you, or null if it can.
+  const params = new URLSearchParams(location.hash.split('?')[1] || '');
+  // Why a role cannot be changed by you, or null if it can.
   const lockedWhy = (r) => {
-    if (!can('roles.manage')) return 'You can see what roles may do but not change it.';
+    if (!can('roles.manage')) return 'You can see what this role may do, but not change it.';
     if (r.kind === 'admin') return 'Admins always have every permission.';
-    if (r.id === me.user.roleId) return 'Your own role: ask an admin to change it.';
+    if (r.id === me.user.roleId) return 'This is your own role. Ask an admin to change it.';
     if (r.kind === 'supervisor' && me.user.role !== 'admin') return 'Only an admin changes supervisor roles.';
     return null;
   };
   const state = Object.fromEntries(roles.map((r) => [r.id, new Set(r.permissions)]));
   const dirty = new Set();
-  const saveBar = h('div', { class: 'sticky bottom-0 mt-4 hidden items-center gap-3 border-t border-rule bg-paper py-3' });
-  const refreshBar = () => {
-    saveBar.classList.toggle('hidden', !dirty.size);
-    saveBar.classList.toggle('flex', Boolean(dirty.size));
-    saveBar.replaceChildren(
-      h('span', {}, `Unsaved changes to ${[...dirty].map((id) => roles.find((r) => r.id === id).name).join(', ')}`),
-      h('button', { class: primaryClass, onclick: async () => {
-        const name = (code) => (catalog.find((c) => c.code === code) || { description: code }).description;
-        const lines = [...dirty].map((id) => {
-          const r = roles.find((x) => x.id === id);
-          const was = new Set(r.permissions);
-          const given = [...state[id]].filter((c) => !was.has(c)).map(name);
-          const taken = [...was].filter((c) => !state[id].has(c)).map(name);
-          return `${r.name} (${r.people} ${r.people === 1 ? 'person' : 'people'}): ${[given.length ? `give ${given.join('; ')}` : '', taken.length ? `take away ${taken.join('; ')}` : ''].filter(Boolean).join(', ')}.`;
-        });
-        lines.push('Everyone with these roles will be notified, and so will their supervisors.');
-        if (!(await confirmAction('Are you sure you want to change these roles?', lines.join(' '), 'Yes, save and notify'))) return;
-        try {
-          for (const id of dirty) await api(`/admin/roles/${id}`, { method: 'PATCH', body: { permissions: [...state[id]] } });
-          toast('Permissions saved. They apply at once to everyone with these roles.');
-          render();
-        } catch (err) { toast(err.message); }
-      } }, ic('check'), 'Save changes'),
-      h('button', { class: buttonClass, onclick: () => render() }, ic('undo'), 'Undo'));
+  let selected = roles.find((r) => r.id === params.get('role'))
+    || roles.find((r) => !lockedWhy(r) && r.kind === 'caregiver') || roles.find((r) => !lockedWhy(r)) || roles[0];
+  const peopleText = (n) => `${n} ${n === 1 ? 'person' : 'people'}`;
+  const changeCount = (r) => {
+    const was = new Set(r.permissions);
+    return [...state[r.id]].filter((c) => !was.has(c)).length + [...was].filter((c) => !state[r.id].has(c)).length;
   };
 
-  const groups = [...new Set(catalog.map((c) => c.group))];
-  const table = h('div', { class: 'overflow-x-auto' }, h('table', { class: 'w-full text-left' },
-    h('thead', {}, h('tr', { class: 'align-bottom text-sm' },
-      h('th', { scope: 'col', class: 'pb-3 pr-4 font-normal text-muted' }, 'Permission'),
-      roles.map((r) => h('th', { scope: 'col', class: 'px-2 pb-3 text-center' },
-        h('div', { class: 'font-bold' }, r.name),
-        h('div', { class: 'text-xs font-normal text-muted' }, `${KIND_NAME[r.kind]}, ${r.people} ${r.people === 1 ? 'person' : 'people'}`),
-        lockedWhy(r) && can('roles.manage') ? h('div', { class: 'mt-1 text-xs font-normal text-muted' },
-          r.kind === 'admin' ? 'Always everything' : r.id === me.user.roleId ? 'Your role' : 'Admins only') : null,
-        !r.isSystem && can('roles.manage') ? h('button', { class: `${dangerActionClass} mt-1 text-xs`, 'aria-label': `Delete the ${r.name} role`,
-          onclick: async () => {
-            const ok = await confirmAction(`Delete the ${r.name} role?`, r.people ? 'People still have this role. Give them another role first.' : 'This cannot be undone.', 'Delete role');
-            if (!ok) return;
-            try { await api(`/admin/roles/${r.id}`, { method: 'DELETE' }); toast(`${r.name} deleted.`); render(); } catch (err) { toast(err.message); }
-          } }, ic('trash', 'h-3.5 w-3.5'), 'Delete') : null)))),
-    groups.map((group) => h('tbody', {},
-      h('tr', {}, h('th', { scope: 'rowgroup', colspan: roles.length + 1, class: 'pt-7 pb-2 text-lg font-bold' },
-        h('span', { class: 'flex items-center gap-2' }, ic(GROUP_ICON[(catalog.find((c) => c.group === group) || {}).app] || 'shield', 'h-5 w-5 text-sage-dark'), group))),
-      catalog.filter((c) => c.group === group).map((c) => h('tr', { class: 'border-t border-rule' },
-        h('th', { scope: 'row', class: 'py-2 pr-4 font-normal' }, c.description),
-        roles.map((r) => {
-          const notForKind = c.app === 'web' && (r.kind === 'patient' || r.kind === 'caregiver');
-          if (notForKind) {
-            return h('td', { class: 'px-2 py-2 text-center text-muted', title: 'The web app is only for supervisors' },
-              h('span', { 'aria-label': `${r.name}: not used, the web app is only for supervisors` }, '–'));
-          }
-          const why = lockedWhy(r);
-          if (why) {
-            return h('td', { class: 'px-2 py-2 text-center' },
-              permMark(state[r.id].has(c.code), `${r.name}: ${state[r.id].has(c.code) ? 'has' : 'does not have'} "${c.description}". ${why}`));
-          }
-          const box = h('input', { type: 'checkbox', 'aria-label': `${r.name}: ${c.description}`, class: 'h-4 w-4 accent-[#2E6A5C]',
-            checked: state[r.id].has(c.code) ? true : null });
-          box.addEventListener('change', () => {
-            if (box.checked) state[r.id].add(c.code); else state[r.id].delete(c.code);
-            dirty.add(r.id);
-            refreshBar();
+  // --- the save bar: floats at the bottom while anything is unsaved
+  const saveBar = h('div', { class: 'glass sticky bottom-4 z-20 mt-6 hidden flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3' });
+  const refreshBar = () => {
+    for (const r of roles) if (dirty.has(r.id) && !changeCount(r)) dirty.delete(r.id);
+    saveBar.classList.toggle('hidden', !dirty.size);
+    saveBar.classList.toggle('flex', Boolean(dirty.size));
+    const total = [...dirty].reduce((n, id) => n + changeCount(roles.find((r) => r.id === id)), 0);
+    saveBar.replaceChildren(
+      h('p', { class: 'flex items-center gap-2 text-sm' }, iconBadge('pencil', 'due'),
+        h('span', {}, h('span', { class: 'font-bold' }, `${total} unsaved ${total === 1 ? 'change' : 'changes'}`),
+          h('span', { class: 'text-muted' }, ` to ${[...dirty].map((id) => roles.find((r) => r.id === id).name).join(', ')}`))),
+      h('div', { class: 'flex gap-2' },
+        h('button', { class: buttonClass, onclick: () => render() }, ic('undo'), 'Undo'),
+        h('button', { class: primaryClass, onclick: async () => {
+          const name = (code) => (catalog.find((c) => c.code === code) || { description: code }).description;
+          const lines = [...dirty].map((id) => {
+            const r = roles.find((x) => x.id === id);
+            const was = new Set(r.permissions);
+            const given = [...state[id]].filter((c) => !was.has(c)).map(name);
+            const taken = [...was].filter((c) => !state[id].has(c)).map(name);
+            return `${r.name} (${peopleText(r.people)}): ${[given.length ? `give ${given.join('; ')}` : '', taken.length ? `take away ${taken.join('; ')}` : ''].filter(Boolean).join(', ')}.`;
           });
-          return h('td', { class: 'px-2 py-2 text-center' }, box);
-        })))))));
+          lines.push('Everyone with these roles will be notified, and so will their supervisors.');
+          if (!(await confirmAction('Save these permission changes?', lines.join(' '), 'Yes, save and notify'))) return;
+          try {
+            for (const id of dirty) await api(`/admin/roles/${id}`, { method: 'PATCH', body: { permissions: [...state[id]] } });
+            toast('Saved. The changes apply at once to everyone with these roles.');
+            render();
+          } catch (err) { toast(err.message); }
+        } }, ic('check'), 'Save changes')));
+    roleList.querySelectorAll('[data-role]').forEach((el) => {
+      el.querySelector('.unsaved').classList.toggle('hidden', !dirty.has(el.dataset.role));
+    });
+  };
 
-  // New role
-  const name = h('input', { id: 'role-name', maxlength: 60, class: inputClass, placeholder: 'e.g. Night nurse' });
-  const kind = h('select', { id: 'role-kind', class: inputClass },
-    [['caregiver', 'Caregiver'], ['patient', 'Patient'], ['supervisor', 'Supervisor (admin panel)']].map(([v, l]) => h('option', { value: v }, l)));
-  const copy = h('select', { id: 'role-copy', class: inputClass },
-    h('option', { value: '' }, 'Start empty'), roles.filter((r) => r.kind !== 'admin').map((r) => h('option', { value: r.id }, `Copy ${r.name}`)));
-  const msg = h('p', { role: 'alert', class: 'text-sm text-missed' });
-  const createForm = can('roles.manage') ? h('form', { class: 'mt-10 rounded-lg border border-rule bg-white p-6', novalidate: true, onsubmit: async (e) => {
-    e.preventDefault();
-    if (!name.value.trim()) { msg.textContent = 'Give the role a name.'; return; }
-    const source = roles.find((r) => r.id === copy.value);
-    try {
-      await api('/admin/roles', { method: 'POST', body: { name: name.value.trim(), kind: kind.value,
-        permissions: source ? source.permissions : (kind.value === 'supervisor' ? ['panel.access'] : []) } });
-      toast(`${name.value.trim()} role created. Tick its permissions in the table.`);
-      render();
-    } catch (err) { msg.textContent = Object.values(err.fields || {})[0] || err.message; }
-  } },
-  h('h2', { class: 'flex items-center gap-2.5 text-xl font-bold' }, ic('plus', 'h-5 w-5 text-sage-dark'), 'New role'),
-  h('p', { class: 'mt-1 max-w-prose text-sm text-muted' }, 'The kind decides how the app treats people with this role (patients get reminders; caregivers look after patients; supervisors use this panel). The permissions decide what they may do.'),
-  h('div', { class: 'mt-4 flex flex-wrap items-end gap-3' },
-    h('div', { class: 'flex flex-col gap-1' }, h('label', { for: 'role-name', class: 'text-sm text-muted' }, 'Name'), name),
-    h('div', { class: 'flex flex-col gap-1' }, h('label', { for: 'role-kind', class: 'text-sm text-muted' }, 'Kind'), kind),
-    h('div', { class: 'flex flex-col gap-1' }, h('label', { for: 'role-copy', class: 'text-sm text-muted' }, 'Permissions'), copy),
-    h('button', { class: primaryClass }, ic('plus'), 'Create role')), msg) : null;
+  // --- left: the roles
+  const roleList = h('nav', { 'aria-label': 'Roles', class: '-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0' },
+    roles.map((r) => h('button', { type: 'button', 'data-role': r.id,
+      class: 'role-pick group flex min-w-[13rem] items-center gap-3 rounded-xl border border-rule bg-white p-3 text-left transition-colors hover:border-sage aria-[current=true]:border-sage aria-[current=true]:bg-sage-soft lg:min-w-0',
+      'aria-current': String(r.id === selected.id), onclick: () => select(r) },
+    iconBadge(KIND_ICON[r.kind] || 'shield'),
+    h('span', { class: 'min-w-0 flex-1' },
+      h('span', { class: 'block truncate font-bold' }, r.name),
+      h('span', { class: 'block truncate text-xs text-muted' }, r.name === KIND_NAME[r.kind] ? peopleText(r.people) : `${KIND_NAME[r.kind]}, ${peopleText(r.people)}`)),
+    h('span', { class: 'unsaved hidden h-2 w-2 shrink-0 rounded-full bg-due', title: 'Unsaved changes' }),
+    lockedWhy(r) ? h('span', { class: 'text-muted', title: lockedWhy(r) }, ic('lock', 'h-4 w-4')) : null,
+    ic('chevron', 'hidden h-4 w-4 text-muted lg:block'))));
+
+  // --- right: what the chosen role may do
+  const detail = h('div', { class: 'min-w-0' });
+  function drawDetail() {
+    const r = selected;
+    const why = lockedWhy(r);
+    const shown = catalog.filter((c) => appliesTo(c, r.kind));
+    const onCount = shown.filter((c) => state[r.id].has(c.code)).length;
+    const groups = [...new Set(shown.map((c) => c.group))];
+    const header = h('div', { class: 'rounded-2xl border border-rule bg-white p-5' },
+      h('div', { class: 'flex flex-wrap items-start justify-between gap-4' },
+        h('div', { class: 'flex min-w-0 items-center gap-4' },
+          h('span', { class: 'grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-sage-soft text-sage-dark' }, ic(KIND_ICON[r.kind] || 'shield', 'h-6 w-6')),
+          h('div', { class: 'min-w-0' },
+            h('h2', { class: 'truncate text-2xl font-bold tracking-tight' }, r.name),
+            h('p', { class: 'mt-0.5 flex flex-wrap items-center gap-2 text-sm text-muted' },
+              r.name !== KIND_NAME[r.kind] ? h('span', { class: 'rounded-full border border-rule px-2 py-0.5 text-xs font-bold text-ink' }, `${KIND_NAME[r.kind]} role`) : null,
+              h('span', {}, peopleText(r.people)),
+              r.isSystem ? h('span', {}, 'Built in') : h('span', {}, 'Made by your team')))),
+        !r.isSystem && can('roles.manage') ? h('button', { class: `${dangerActionClass} text-sm`, onclick: async () => {
+          const ok = await confirmAction(`Delete the ${r.name} role?`, r.people ? 'People still have this role. Give them another role first.' : 'This cannot be undone.', 'Delete role');
+          if (!ok) return;
+          try { await api(`/admin/roles/${r.id}`, { method: 'DELETE' }); toast(`${r.name} deleted.`); go('#/roles'); } catch (err) { toast(err.message); }
+        } }, ic('trash', 'h-4 w-4'), 'Delete role') : null),
+      r.description ? h('p', { class: 'mt-4 max-w-prose text-muted' }, r.description) : (KIND_HELP[r.kind] ? h('p', { class: 'mt-4 max-w-prose text-muted' }, KIND_HELP[r.kind]) : null),
+      h('div', { class: 'mt-4 flex items-center gap-3' },
+        h('div', { class: 'h-2 flex-1 overflow-hidden rounded-full bg-rule' }, h('div', { class: 'h-full rounded-full bg-sage', style: `width:${shown.length ? (onCount / shown.length) * 100 : 0}%` })),
+        h('p', { class: 'shrink-0 text-sm text-muted' }, h('span', { class: 'on-count font-bold text-ink' }, onCount), ` of ${shown.length} on`)),
+      why ? h('p', { class: 'mt-4 flex items-center gap-2 rounded-xl bg-paper px-3 py-2.5 text-sm text-muted' }, ic('lock', 'h-4 w-4 shrink-0'), why) : null);
+
+    const sections = groups.map((group) => {
+      const items = shown.filter((c) => c.group === group);
+      const on = items.filter((c) => state[r.id].has(c.code)).length;
+      return h('section', { class: 'rounded-2xl border border-rule bg-white', 'aria-label': group },
+        h('header', { class: 'flex items-center justify-between gap-3 border-b border-rule px-5 py-3.5' },
+          h('h3', { class: 'flex items-center gap-2.5 font-bold' }, ic(GROUP_ICON[items[0].app] || 'shield', 'h-5 w-5 text-sage-dark'), group),
+          h('span', { class: 'shrink-0 rounded-full bg-paper px-2.5 py-0.5 text-xs font-bold text-muted' }, `${on} of ${items.length}`)),
+        h('ul', { class: 'divide-y divide-rule' }, items.map((c) => {
+          const has = state[r.id].has(c.code);
+          const control = why
+            ? h('span', { class: `shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${has ? 'bg-sage-soft text-sage-dark' : 'bg-paper text-muted'}`,
+              'aria-label': `${has ? 'On' : 'Off'}. ${why}` }, has ? 'On' : 'Off')
+            : toggleSwitch(has, c.description, (next) => {
+              if (next) state[r.id].add(c.code); else state[r.id].delete(c.code);
+              dirty.add(r.id);
+              refreshBar();
+              unsavedEdits = dirty.size > 0;
+              drawCounts();
+            });
+          return h('li', { class: 'flex items-center justify-between gap-4 px-5 py-3' },
+            h('span', { class: 'min-w-0' }, c.description), control);
+        })));
+    });
+    function drawCounts() {
+      // Keep the counts true without redrawing the switches (and losing focus).
+      const fresh = shown.filter((c) => state[r.id].has(c.code)).length;
+      const bar = header.querySelector('.bg-sage.h-full');
+      if (bar) bar.style.width = `${shown.length ? (fresh / shown.length) * 100 : 0}%`;
+      const count = header.querySelector('.on-count');
+      if (count) count.textContent = fresh;
+      detail.querySelectorAll('section').forEach((sec, i) => {
+        const items = shown.filter((c) => c.group === groups[i]);
+        sec.querySelector('header span.rounded-full').textContent = `${items.filter((c) => state[r.id].has(c.code)).length} of ${items.length}`;
+      });
+    }
+    detail.replaceChildren(h('div', { class: 'space-y-4' }, header, sections));
+  }
+  function select(r) {
+    selected = r;
+    roleList.querySelectorAll('[data-role]').forEach((el) => el.setAttribute('aria-current', String(el.dataset.role === r.id)));
+    history.replaceState(null, '', `#/roles?role=${r.id}`);
+    drawDetail();
+  }
+
+  const addButton = can('roles.manage') ? h('button', { class: primaryClass,
+    onclick: () => newRoleDialog(roles, (created) => go(`#/roles?role=${created.id}`)) }, ic('plus'), 'New role') : null;
 
   root.replaceChildren(shell('#/roles', [
-    pageTitle('Roles & permissions'),
-    h('p', { class: 'max-w-prose text-muted' }, can('roles.manage')
-      ? `Tick what each role may do; untick to take it away. Changes apply to everyone with that role. To change only one person, open them on People. ${me.user.role === 'admin' ? 'Admins always have every permission.' : 'Supervisor roles are changed by an admin.'} A – means the permission does not apply: the web app (admin panel) is only for supervisors.`
+    pageTitle('Roles & permissions', addButton),
+    h('p', { class: '-mt-4 mb-6 max-w-prose text-muted' }, can('roles.manage')
+      ? 'Choose a role to see what it may do. A change applies to everyone with that role; to change only one person, open them on People.'
       : 'What each role may do.'),
-    h('div', { class: 'mt-6' }, table), saveBar, createForm]));
+    h('div', { class: 'grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start' },
+      h('div', { class: 'min-w-0 lg:sticky lg:top-24' }, h('p', { class: 'mb-2 hidden text-sm font-bold text-muted lg:block' }, 'Roles'), roleList),
+      h('div', { class: 'min-w-0' }, detail, saveBar))]));
+  drawDetail();
+  refreshBar();
 }
 
 async function caregiverPage(root, caregiverId) {
@@ -1919,7 +2348,7 @@ function taskForm(p, task, done) {
   const time = h('input', { id: 't-time', type: 'time', value: task && task.time ? task.time : '', class: inputClass });
   const grace = h('select', { id: 't-grace', class: inputClass }, [15, 30, 60, 120, 240].map((m) => h('option', { value: m, selected: (task ? task.graceMinutes : 60) === m ? true : null }, `${m} minutes`)));
   const dayBoxes = DAY_NAMES.map((name, i) => {
-    const box = h('input', { type: 'checkbox', id: `t-day-${i + 1}`, value: i + 1, class: 'h-4 w-4 accent-[#2E6A5C]', checked: !task || task.days.includes(i + 1) ? true : null });
+    const box = h('input', { type: 'checkbox', id: `t-day-${i + 1}`, value: i + 1, class: 'h-4 w-4 accent-sage', checked: !task || task.days.includes(i + 1) ? true : null });
     return [box, h('label', { for: `t-day-${i + 1}`, class: 'flex items-center gap-1.5' }, box, name)];
   });
   const instructions = h('textarea', { id: 't-instructions', rows: 3, maxlength: 2000, class: `${inputClass} w-full` }, task && task.instructions ? task.instructions : '');
@@ -1993,8 +2422,12 @@ function go(hash, notice) {
   if (location.hash === hash) render(); else location.hash = hash;
 }
 
-async function render() {
+async function render({ quiet = false } = {}) {
   const root = document.getElementById('app');
+  const scrollY = window.scrollY;
+  unsavedEdits = false;
+  toldAboutChanges = false;
+  clearTimeout(liveRefreshTimer);  // this render shows the latest already
   if (!branding) await loadBranding();
   const path = (location.hash.slice(1) || '/overview').split('?')[0];
   const signedIn = Boolean(session.get());
@@ -2002,6 +2435,7 @@ async function render() {
   if (path === '/sign-in' || !signedIn) {
     const notice = pendingNotice;
     pendingNotice = null;
+    disconnectLive();
     root.replaceChildren(signInPage(notice));
     if (path !== '/sign-in') history.replaceState(null, '', '#/sign-in');
     document.getElementById('email').focus();
@@ -2019,8 +2453,9 @@ async function render() {
     if (err.status !== 401 && err.status !== 403) root.replaceChildren(errorBox(err));
     return;
   }
-  root.replaceChildren(shell(path, loading()));
-  checkNotifications();
+  if (!quiet) root.replaceChildren(shell(path, loading()));
+  connectLive();
+  if (!quiet) checkNotifications();
   try {
     const profile = /^\/people\/([0-9a-f-]{36})$/i.exec(path);
     const patient = /^\/patients\/([0-9a-f-]{36})(?:\/(records|medicines|reminders|documents|plan))?$/i.exec(path);
@@ -2046,6 +2481,7 @@ async function render() {
       ? 'This person does not exist, belongs to another company, or the link is wrong.' : err.message;
     root.replaceChildren(shell(path, [pageTitle('Could not load this page'), errorBox({ message })]));
   }
+  if (quiet) { window.scrollTo(0, scrollY); return; }
   const main = document.getElementById('main');
   if (main && document.activeElement === document.body) main.focus({ preventScroll: true });
 }

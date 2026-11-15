@@ -195,6 +195,7 @@ def overview(timezone: Annotated[str | None, Query(max_length=64)] = None,
             CareLink.status == "active", CareLink.patient_id.in_(patients))) or 0,
         reminders_today=RemindersToday(**stats.reminder_counts(db, start, end, organization_id=company)),
         adherence_last_7_days=stats.adherence(db, 7, organization_id=company),
+        adherence_trend=stats.adherence_by_day(db, tz, 14, organization_id=company),
         entries_last_7_days=db.scalar(select(func.count()).where(
             RecordEntry.recorded_at >= week_ago, RecordEntry.patient_id.in_(patients))) or 0,
     )
