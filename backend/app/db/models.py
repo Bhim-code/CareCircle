@@ -93,6 +93,8 @@ class Organization(Base):
     # ... and the supervisors this many minutes after that if it is still not confirmed.
     missed_dose_escalate_after_minutes: Mapped[int] = mapped_column(Integer, nullable=False,
                                                                     server_default=text("5"), default=5)
+    # The company's logo: a PNG the server made from the upload (see photos.save_logo).
+    logo_key: Mapped[str | None] = mapped_column(String(100))
     created_at: Mapped[datetime] = _created()
 
 

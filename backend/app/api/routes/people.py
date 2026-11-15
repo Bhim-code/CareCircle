@@ -92,7 +92,8 @@ def _role(db: Session, role_id: uuid.UUID) -> Role:
 @router.get("/me", response_model=StaffMeOut)
 def staff_me(me: CurrentUser = Depends(staff), db: Session = Depends(get_db)) -> StaffMeOut:
     return StaffMeOut(person=_users_out(db, [me.user])[0],
-                      permissions=sorted(perms.effective_permissions(db, me.user)))
+                      permissions=sorted(perms.effective_permissions(db, me.user)),
+                      company=photos.company_brand(db, me.user.organization_id))
 
 
 # --- permissions and roles -----------------------------------------------------
@@ -394,3 +395,15 @@ def get_profile_photo(user_id: uuid.UUID, v: Annotated[str, Query(max_length=100
         raise ApiError(404)
     return FileResponse(path, media_type=profile.photo_type, headers={"Cache-Control": "private, no-store"})
 
+
+@files_router.get("/files/logos/{organization_id}", responses={404: {"description": "Unknown or expired."}})
+def get_company_logo(organization_id: uuid.UUID, v: Annotated[str, Query(max_length=100)], expires: int,
+                     sig: Annotated[str, Query(max_length=128)], db: Session = Depends(get_db)) -> FileResponse:
+    """Signed, expiring link (handed out only to the company's members and admins)."""
+    org = db.get(Organization, organization_id)
+    if org is None or org.logo_key != v or not photos.logo_signature_ok(organization_id, v, expires, sig):
+        raise ApiError(404)
+    path = photos.logo_dir() / org.logo_key
+    if not path.is_file():
+        raise ApiError(404)
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private, max-age=600"})

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import CurrentUser, current_user, patient_only
 from app.core.security import utcnow
 from app.db.models import AccessLog, PushToken, Role, User, UserPreferences
+from app.services import photos
 from app.services.permissions import effective_permissions
 from app.db.session import get_db
 from app.schemas.auth import MeOut, MeUpdateIn, UserOut
@@ -23,6 +24,7 @@ def get_me(me: CurrentUser = Depends(current_user), db: Session = Depends(get_db
     role = db.get(Role, me.user.role_id) if me.user.role_id else None
     out.role_name = role.name if role else None
     out.permissions = sorted(effective_permissions(db, me.user))
+    out.company = photos.company_brand(db, me.user.organization_id)
     return out
 
 

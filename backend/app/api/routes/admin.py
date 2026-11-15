@@ -16,8 +16,8 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, Depends, Query
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
@@ -267,7 +267,8 @@ def _companies_out(db: Session, orgs: list[Organization]) -> list[CompanyOut]:
                        caregivers=counts.get((o.id, "caregiver"), 0),
                        supervisors=counts.get((o.id, "supervisor"), 0),
                        missed_dose_after_minutes=o.missed_dose_after_minutes,
-                       missed_dose_escalate_after_minutes=o.missed_dose_escalate_after_minutes)
+                       missed_dose_escalate_after_minutes=o.missed_dose_escalate_after_minutes,
+                       logo_uri=photos.signed_logo_uri(o.id, o.logo_key))
             for o in orgs]
 
 
@@ -293,22 +294,62 @@ def create_company(body: CompanyIn, me: CurrentUser = Depends(admin),
     return _companies_out(db, [org])[0]
 
 
-@router.patch("/organizations/{organization_id}", response_model=CompanyOut)
-def change_company_settings(organization_id: uuid.UUID, body: CompanySettingsIn,
-                            me: CurrentUser = Depends(need("company.settings")),
-                            db: Session = Depends(get_db)) -> CompanyOut:
-    """When a dose counts as missed (caregivers alerted) and when supervisors follow.
-    A supervisor changes only their own company; an admin any company."""
+def _settings_target(db: Session, me: CurrentUser, organization_id: uuid.UUID) -> Organization:
+    """A supervisor changes only their own company; an admin any company."""
     company = _company(me)
     org = db.get(Organization, organization_id)
     if org is None or (company is not None and org.id != company):
         raise ApiError(404)
+    return org
+
+
+@router.patch("/organizations/{organization_id}", response_model=CompanyOut)
+def change_company_settings(organization_id: uuid.UUID, body: CompanySettingsIn,
+                            me: CurrentUser = Depends(need("company.settings")),
+                            db: Session = Depends(get_db)) -> CompanyOut:
+    """When a dose counts as missed (caregivers alerted) and when supervisors follow."""
+    org = _settings_target(db, me, organization_id)
     changes = body.model_dump(exclude_none=True)
     if not changes:
         raise ApiError(422, "Send at least one setting to change.")
     for field, value in changes.items():
         setattr(org, field, value)
     db.commit()
+    db.refresh(org)
+    return _companies_out(db, [org])[0]
+
+
+@router.post("/organizations/{organization_id}/logo", response_model=CompanyOut,
+             responses={413: {"description": "Larger than 2 MB."},
+                        415: {"description": "Not a JPEG or PNG image."}})
+async def upload_company_logo(organization_id: uuid.UUID, file: UploadFile = File(...),
+                              me: CurrentUser = Depends(need("company.settings")),
+                              db: Session = Depends(get_db)) -> CompanyOut:
+    """Set or replace the company's logo (JPEG or PNG, up to 2 MB). It is saved as a PNG of
+    at most 512 x 512 pixels and shown in the admin panel and the app."""
+    org = _settings_target(db, me, organization_id)
+    data = await file.read(photos.LOGO_MAX_BYTES + 1)
+    if len(data) > photos.LOGO_MAX_BYTES:
+        raise ApiError(413, "The logo must be 2 MB or smaller.", fields={"file": "Too large."})
+    try:
+        png = photos.clean_logo(data)
+    except ValueError:
+        raise ApiError(415, "The logo must be a JPEG or PNG image.", fields={"file": "Wrong type."}) from None
+    old, org.logo_key = org.logo_key, photos.save_logo(png)
+    db.commit()
+    photos.remove_logo(old)
+    db.refresh(org)
+    return _companies_out(db, [org])[0]
+
+
+@router.delete("/organizations/{organization_id}/logo", response_model=CompanyOut)
+def delete_company_logo(organization_id: uuid.UUID,
+                        me: CurrentUser = Depends(need("company.settings")),
+                        db: Session = Depends(get_db)) -> CompanyOut:
+    org = _settings_target(db, me, organization_id)
+    old, org.logo_key = org.logo_key, None
+    db.commit()
+    photos.remove_logo(old)
     db.refresh(org)
     return _companies_out(db, [org])[0]
 
