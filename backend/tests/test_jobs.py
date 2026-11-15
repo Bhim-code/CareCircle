@@ -60,9 +60,9 @@ def test_missed_dose_alert_sent_once(client, db, pair):
     assert "Ana" in body and "Metformin" not in body and "Metformin" not in message["Subject"]
 
 
-def test_no_alert_before_60_minutes_or_after_confirming(client, db, pair):
+def test_no_alert_before_10_minutes_or_after_confirming(client, db, pair):
     ana, _ = pair
-    _reminder(db, ana.id, minutes_ago=59)
+    _reminder(db, ana.id, minutes_ago=9)
     _reminder(db, ana.id, minutes_ago=90, acknowledged=True)
     assert tasks.send_missed_dose_alerts(db) == 0
 
@@ -166,10 +166,10 @@ def company(client):
 
 def test_supervisor_is_told_when_caregivers_did_not_get_it_confirmed(client, db, company):
     ana, sam, sue, rita = company
-    _reminder(db, ana.id, minutes_ago=61)
+    _reminder(db, ana.id, minutes_ago=11)
     assert tasks.send_missed_dose_alerts(db) == 1  # caregiver only, for now
     assert [m["To"] for m in _alert_emails()] == [sam.email] and not _supervisor_alerts()
-    later = datetime.now(UTC) + timedelta(minutes=30)
+    later = datetime.now(UTC) + timedelta(minutes=5)
     assert tasks.send_missed_dose_alerts(db, now=later) == 1  # now the supervisor
     [message] = _supervisor_alerts()
     assert message["To"] == sue.email  # never Rita, from another company

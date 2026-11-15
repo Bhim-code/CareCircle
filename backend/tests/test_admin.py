@@ -30,7 +30,7 @@ def world(client, db):
         Reminder(patient_id=med.patient_id, medicine_id=med.id, scheduled_at=now - timedelta(hours=3),
                  acknowledged_at=now - timedelta(hours=3)),
         Reminder(patient_id=med.patient_id, medicine_id=med.id, scheduled_at=now - timedelta(hours=2)),
-        Reminder(patient_id=med.patient_id, medicine_id=med.id, scheduled_at=now - timedelta(minutes=10)),
+        Reminder(patient_id=med.patient_id, medicine_id=med.id, scheduled_at=now - timedelta(minutes=4)),
     ])
     db.commit()
     sup = staff(client, "supervisor", "Sue")  # company "Harbour Care"

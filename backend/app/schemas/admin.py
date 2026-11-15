@@ -2,7 +2,7 @@ import uuid
 from datetime import date
 from typing import Annotated, Generic, Literal, TypeVar
 
-from pydantic import StringConstraints
+from pydantic import Field, StringConstraints
 
 from app.schemas.base import CamelModel
 from app.schemas.common import PersonOut, PersonWithEmailOut, UtcDateTime
@@ -35,11 +35,21 @@ class CompanyOut(CompanyRef):
     patients: int
     caregivers: int
     supervisors: int
+    # A dose not confirmed this many minutes after its time is missed; caregivers are alerted.
+    missed_dose_after_minutes: int
+    # Supervisors are alerted this many minutes after the caregivers if still not confirmed.
+    missed_dose_escalate_after_minutes: int
     created_at: UtcDateTime
 
 
 class CompanyIn(CamelModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class CompanySettingsIn(CamelModel):
+    """Only the fields sent are changed."""
+    missed_dose_after_minutes: Annotated[int, Field(ge=1, le=240)] | None = None
+    missed_dose_escalate_after_minutes: Annotated[int, Field(ge=0, le=240)] | None = None
 
 
 class OverviewOut(CamelModel):

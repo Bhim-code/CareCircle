@@ -78,10 +78,21 @@ class Organization(Base):
     __table_args__ = (
         CheckConstraint("length(trim(name)) > 0", name="organizations_name_not_blank"),
         Index("organizations_name_unique", text("lower(name)"), unique=True),
+        CheckConstraint("missed_dose_after_minutes BETWEEN 1 AND 240",
+                        name="organizations_missed_dose_after_range"),
+        CheckConstraint("missed_dose_escalate_after_minutes BETWEEN 0 AND 240",
+                        name="organizations_missed_dose_escalate_range"),
     )
 
     id: Mapped[uuid.UUID] = _id()
     name: Mapped[str] = mapped_column(String(SHORT_TEXT), nullable=False)
+    # Set by the company's supervisors: a dose not confirmed this many minutes after its time
+    # counts as missed and the linked caregivers are alerted ...
+    missed_dose_after_minutes: Mapped[int] = mapped_column(Integer, nullable=False,
+                                                           server_default=text("10"), default=10)
+    # ... and the supervisors this many minutes after that if it is still not confirmed.
+    missed_dose_escalate_after_minutes: Mapped[int] = mapped_column(Integer, nullable=False,
+                                                                    server_default=text("5"), default=5)
     created_at: Mapped[datetime] = _created()
 
 
