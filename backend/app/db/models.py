@@ -328,12 +328,17 @@ class Medicine(Base):
     id: Mapped[uuid.UUID] = _id()
     patient_id: Mapped[uuid.UUID] = _user_fk()
     name: Mapped[str] = mapped_column(String(SHORT_TEXT), nullable=False)
+    # Free text, e.g. "500 mg, 1 tablet with food".
+    dosage: Mapped[str | None] = mapped_column(String(SHORT_TEXT))
     # Local times of day, "HH:MM", in the patient's time zone.
     times: Mapped[list[str]] = mapped_column(ARRAY(String(5)), nullable=False)
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
     end_date: Mapped[date | None] = mapped_column(Date)
     created_at: Mapped[datetime] = _created()
-    # Set when the patient stops the medicine. No reminders at or after this moment.
+    # Who added it (a caregiver or supervisor; patients do not add their own).
+    added_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL", name="medicines_added_by_fkey"))
+    # Set when the medicine is stopped. No reminders at or after this moment.
     stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 

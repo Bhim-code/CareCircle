@@ -151,8 +151,20 @@ default). Permissions: `tasks.view`, `tasks.complete`.
   (`acknowledge` clears the skip). The phone no longer needs to remember skips itself.
 - `POST /reminders/{id}/acknowledge` more than 60 minutes **before** the time gives **422**
   `not_due`. Late confirmations are accepted and stored.
+- **Medicines are managed by the care team, not by the patient.** Patients only see them
+  (`GET /medicines`) and confirm or skip doses. `POST /medicines`, `PATCH /medicines/{id}` and
+  `DELETE /medicines/{id}` by a patient give **403** ("Medicines are added and stopped by your
+  caregiver or supervisor."). Hide the add and stop buttons for patients.
+- **Caregivers** (permission `medicines.manage`, on by default) manage their linked patients'
+  medicines: `POST /medicines` `{ name, dosage?, times, startDate, endDate?, patientId? }`
+  (`patientId` needed with more than one linked patient), `PATCH /medicines/{id}` `{ dosage }`,
+  `DELETE /medicines/{id}`. `GET /medicines` returns every linked patient's medicines, or one with
+  `?patientId=`. Unlinked patients give 404.
+- Each medicine also has `patientId`, `dosage` (free text, e.g. "500 mg, 1 tablet") and `addedBy`
+  `{id, name, role}`. Reminders also have `dosage`, so the alarm can show it.
 - `DELETE /medicines/{id}` stops a medicine from now on: past and confirmed doses stay, future
-  ones are removed, and the medicine shows `stoppedAt` in `GET /medicines`.
+  ones are removed, and the medicine shows `stoppedAt` in `GET /medicines`. To change times, stop
+  it and add it again (past doses keep their schedule).
 - Reminders for a day are created on demand when the app asks for it (up to 14 days ahead),
   so the app works even if the background job is not running.
 

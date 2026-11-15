@@ -1,4 +1,9 @@
-"""Issue 5: medicines and reminders. Patients only, and only their own."""
+"""Issue 5: medicines and reminders.
+
+Medicines are managed by the care team, never by the patient: linked caregivers in the app
+and supervisors in the admin panel (permission medicines.manage). Patients see their
+medicines and confirm or skip doses.
+"""
 
 import uuid
 from datetime import date, timedelta
@@ -10,16 +15,26 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, patient_only, patient_or_caregiver
+from app.api.routes.admin import _in_scope, need
 from app.core.errors import ApiError
 from app.core.security import utcnow
 from app.db.models import Medicine, Reminder, User
 from app.db.session import get_db
-from app.schemas.medicines import MedicineIn, MedicineOut, ReminderOut
+from app.schemas.common import PersonOut
+from app.schemas.medicines import (
+    MedicineAppIn,
+    MedicineChangeIn,
+    MedicineIn,
+    MedicineOut,
+    ReminderOut,
+)
 from app.services import access
+from app.services.permissions import has_permission
 from app.services.reminders import generate_for_patient, local_day_bounds, local_today
 from app.services.stats import reminder_status
 
 router = APIRouter(tags=["medicines and reminders"])
+admin_router = APIRouter(prefix="/admin", tags=["admin: medicines"])
 
 # How far ahead GET /reminders will fill in a day on demand.
 _MAX_DAYS_AHEAD = 14
@@ -27,47 +42,192 @@ _MAX_DAYS_AHEAD = 14
 _EARLY_CONFIRM = timedelta(minutes=60)
 
 
-@router.get("/medicines", response_model=list[MedicineOut])
-def list_medicines(me: CurrentUser = Depends(patient_only),
-                   db: Session = Depends(get_db)) -> list[Medicine]:
-    return list(db.scalars(select(Medicine).where(Medicine.patient_id == me.id)
-                           .order_by(Medicine.created_at)))
+# --- shared --------------------------------------------------------------------------
+
+def medicines_out(db: Session, medicines: list[Medicine]) -> list[MedicineOut]:
+    adders = {u.id: u for u in db.scalars(select(User).where(
+        User.id.in_({m.added_by for m in medicines if m.added_by})))}
+    out = []
+    for m in medicines:
+        adder = adders.get(m.added_by)
+        out.append(MedicineOut(
+            id=m.id, patient_id=m.patient_id, name=m.name, dosage=m.dosage, times=m.times,
+            start_date=m.start_date, end_date=m.end_date, stopped_at=m.stopped_at,
+            added_by=PersonOut(id=adder.id, name=adder.name, role=adder.role) if adder else None))
+    return out
 
 
-@router.post("/medicines", response_model=MedicineOut, status_code=201)
-def add_medicine(body: MedicineIn, me: CurrentUser = Depends(patient_only),
-                 db: Session = Depends(get_db)) -> Medicine:
+def medicine_add(db: Session, actor: User, patient: User, body: MedicineIn) -> Medicine:
     """Adds the medicine and creates today's and tomorrow's reminders straight away."""
-    medicine = Medicine(patient_id=me.id, name=body.name, times=body.times,
-                        start_date=body.start_date, end_date=body.end_date)
+    medicine = Medicine(patient_id=patient.id, name=body.name, dosage=body.dosage or None,
+                        times=body.times, start_date=body.start_date, end_date=body.end_date,
+                        added_by=actor.id)
     db.add(medicine)
     db.flush()
     db.refresh(medicine)  # load created_at from the database
-    today = local_today(ZoneInfo(me.user.timezone))
-    generate_for_patient(db, me.user, [today, today + timedelta(days=1)], medicine.id)
-    db.commit()
+    today = local_today(ZoneInfo(patient.timezone))
+    generate_for_patient(db, patient, [today, today + timedelta(days=1)], medicine.id)
+    access.log_access(db, actor, patient.id, "medicine.add")
     return medicine
 
 
-@router.delete("/medicines/{medicine_id}", status_code=204)
-def stop_medicine(medicine_id: uuid.UUID, me: CurrentUser = Depends(patient_only),
-                  db: Session = Depends(get_db)) -> Response:
-    """Addition to the contract: stop a medicine from now on. Past and confirmed
-    doses stay as history; future unconfirmed ones are removed. Stopping twice is harmless."""
-    medicine = db.scalar(select(Medicine).where(Medicine.id == medicine_id,
-                                                Medicine.patient_id == me.id).with_for_update())
-    if medicine is None:
-        raise ApiError(404)
+def medicine_stop(db: Session, actor: User, medicine: Medicine) -> None:
+    """Stop from now on. Past and confirmed doses stay as history; future open ones are
+    removed. Stopping twice is harmless."""
     now = utcnow()
     if medicine.stopped_at is None:
         medicine.stopped_at = now
+        access.log_access(db, actor, medicine.patient_id, "medicine.stop")
     db.execute(delete(Reminder).where(Reminder.medicine_id == medicine.id,
                                       Reminder.scheduled_at > now,
                                       Reminder.acknowledged_at.is_(None),
                                       Reminder.skipped_at.is_(None)))
+
+
+def medicine_change(db: Session, actor: User, medicine: Medicine, body: MedicineChangeIn) -> None:
+    medicine.dosage = body.dosage or None
+    access.log_access(db, actor, medicine.patient_id, "medicine.change")
+
+
+# --- app -----------------------------------------------------------------------------
+
+def _require_manage(db: Session, me: CurrentUser) -> None:
+    if not has_permission(db, me.user, "medicines.manage"):
+        message = ("Medicines are added and stopped by your caregiver or supervisor."
+                   if me.role == "patient" else "You do not have permission to manage medicines.")
+        raise ApiError(403, message, code="missing_permission")
+
+
+def _target_patient(db: Session, me: CurrentUser, requested: uuid.UUID | None) -> User:
+    linked = access.linked_patient_ids(db, me.id)
+    target = requested or (linked[0] if len(linked) == 1 else None)
+    if target is None:
+        raise ApiError(422, fields={"patientId": "Choose which linked patient this is for."})
+    if target not in linked:
+        raise ApiError(404)
+    return db.get(User, target)
+
+
+def _medicine_for_app(db: Session, me: CurrentUser, medicine_id: uuid.UUID) -> Medicine:
+    medicine = db.scalar(select(Medicine).where(Medicine.id == medicine_id).with_for_update())
+    if medicine is None or medicine.patient_id not in access.linked_patient_ids(db, me.id):
+        raise ApiError(404)
+    return medicine
+
+
+@router.get("/medicines", response_model=list[MedicineOut])
+def list_medicines(
+    patient_id: Annotated[uuid.UUID | None, Query(alias="patientId", description=(
+        "Caregivers: one linked patient. Left out: every linked patient."))] = None,
+    me: CurrentUser = Depends(patient_or_caregiver), db: Session = Depends(get_db),
+) -> list[MedicineOut]:
+    """A patient's own medicines; a caregiver's linked patients' (all, or one)."""
+    readable = access.readable_patient_ids(db, me.user)
+    if patient_id is not None:
+        if patient_id not in readable:
+            raise ApiError(404)
+        readable = [patient_id]
+    medicines = list(db.scalars(select(Medicine).where(Medicine.patient_id.in_(readable))
+                                .order_by(Medicine.created_at))) if readable else []
+    if me.role == "caregiver":
+        for pid in readable:
+            access.log_access(db, me.user, pid, "medicines.list")
+        db.commit()
+    return medicines_out(db, medicines)
+
+
+@router.post("/medicines", response_model=MedicineOut, status_code=201)
+def add_medicine(body: MedicineAppIn, me: CurrentUser = Depends(patient_or_caregiver),
+                 db: Session = Depends(get_db)) -> MedicineOut:
+    """A linked caregiver adds a medicine for a patient (patients cannot: 403)."""
+    _require_manage(db, me)
+    patient = _target_patient(db, me, body.patient_id)
+    medicine = medicine_add(db, me.user, patient, body)
+    db.commit()
+    return medicines_out(db, [medicine])[0]
+
+
+@router.patch("/medicines/{medicine_id}", response_model=MedicineOut)
+def change_medicine(medicine_id: uuid.UUID, body: MedicineChangeIn,
+                    me: CurrentUser = Depends(patient_or_caregiver),
+                    db: Session = Depends(get_db)) -> MedicineOut:
+    """Change the dosage text (linked caregivers)."""
+    _require_manage(db, me)
+    medicine = _medicine_for_app(db, me, medicine_id)
+    medicine_change(db, me.user, medicine, body)
+    db.commit()
+    return medicines_out(db, [medicine])[0]
+
+
+@router.delete("/medicines/{medicine_id}", status_code=204)
+def stop_medicine(medicine_id: uuid.UUID, me: CurrentUser = Depends(patient_or_caregiver),
+                  db: Session = Depends(get_db)) -> Response:
+    """Stop a medicine from now on (linked caregivers)."""
+    _require_manage(db, me)
+    medicine = _medicine_for_app(db, me, medicine_id)
+    medicine_stop(db, me.user, medicine)
     db.commit()
     return Response(status_code=204)
 
+
+# --- admin panel ---------------------------------------------------------------------
+
+def _patient_in_scope(db: Session, me: CurrentUser, patient_id: uuid.UUID) -> User:
+    patient = db.get(User, patient_id)
+    if patient is None or patient.role != "patient" or not _in_scope(me, patient):
+        raise ApiError(404)
+    return patient
+
+
+def _medicine_in_scope(db: Session, me: CurrentUser, medicine_id: uuid.UUID) -> Medicine:
+    medicine = db.scalar(select(Medicine).where(Medicine.id == medicine_id).with_for_update())
+    if medicine is None:
+        raise ApiError(404)
+    _patient_in_scope(db, me, medicine.patient_id)
+    return medicine
+
+
+@admin_router.get("/patients/{patient_id}/medicines", response_model=list[MedicineOut])
+def admin_medicines(patient_id: uuid.UUID, me: CurrentUser = Depends(need("records.view")),
+                    db: Session = Depends(get_db)) -> list[MedicineOut]:
+    patient = _patient_in_scope(db, me, patient_id)
+    access.log_access(db, me.user, patient.id, "medicines.list")
+    db.commit()
+    return medicines_out(db, list(db.scalars(select(Medicine).where(Medicine.patient_id == patient.id)
+                                            .order_by(Medicine.stopped_at.is_not(None),
+                                                      Medicine.created_at))))
+
+
+@admin_router.post("/patients/{patient_id}/medicines", response_model=MedicineOut, status_code=201)
+def admin_add_medicine(patient_id: uuid.UUID, body: MedicineIn,
+                       me: CurrentUser = Depends(need("medicines.manage")),
+                       db: Session = Depends(get_db)) -> MedicineOut:
+    patient = _patient_in_scope(db, me, patient_id)
+    medicine = medicine_add(db, me.user, patient, body)
+    db.commit()
+    return medicines_out(db, [medicine])[0]
+
+
+@admin_router.patch("/medicines/{medicine_id}", response_model=MedicineOut)
+def admin_change_medicine(medicine_id: uuid.UUID, body: MedicineChangeIn,
+                          me: CurrentUser = Depends(need("medicines.manage")),
+                          db: Session = Depends(get_db)) -> MedicineOut:
+    medicine = _medicine_in_scope(db, me, medicine_id)
+    medicine_change(db, me.user, medicine, body)
+    db.commit()
+    return medicines_out(db, [medicine])[0]
+
+
+@admin_router.delete("/medicines/{medicine_id}", status_code=204)
+def admin_stop_medicine(medicine_id: uuid.UUID, me: CurrentUser = Depends(need("medicines.manage")),
+                        db: Session = Depends(get_db)) -> Response:
+    medicine = _medicine_in_scope(db, me, medicine_id)
+    medicine_stop(db, me.user, medicine)
+    db.commit()
+    return Response(status_code=204)
+
+
+# --- reminders -----------------------------------------------------------------------
 
 @router.get("/reminders", response_model=list[ReminderOut])
 def reminders_for_day(
@@ -103,15 +263,16 @@ def reminders_for_day(
                 db.flush()
         start, end = local_day_bounds(day, tz)
         rows = db.execute(
-            select(Reminder, Medicine.name)
+            select(Reminder, Medicine.name, Medicine.dosage)
             .join(Medicine, Medicine.id == Reminder.medicine_id)
             .where(Reminder.patient_id == patient.id, Reminder.scheduled_at >= start,
                    Reminder.scheduled_at < end)
         )
-        out += [ReminderOut(id=r.id, medicine_name=name, scheduled_at=r.scheduled_at,
+        out += [ReminderOut(id=r.id, medicine_name=name, dosage=dosage, scheduled_at=r.scheduled_at,
                             acknowledged=r.acknowledged_at is not None, skipped=r.skipped_at is not None,
                             status=reminder_status(r.scheduled_at, r.acknowledged_at, now, r.skipped_at),
-                            patient_id=patient.id, patient_name=patient.name) for r, name in rows]
+                            patient_id=patient.id, patient_name=patient.name)
+                for r, name, dosage in rows]
         if me.role == "caregiver":
             access.log_access(db, me.user, patient.id, "reminders.list")
     db.commit()

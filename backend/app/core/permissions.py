@@ -33,6 +33,7 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "documents.view": ("App", "Open health documents (own, or of linked patients)"),
     "tasks.view": ("Care tasks", "See the care plan and what was done each day"),
     "tasks.complete": ("Care tasks", "Mark care tasks done or skipped, and log extra work"),
+    "medicines.manage": ("Medicines", "Add medicines, change their dosage and stop them (linked patients in the app; the company's patients in the admin panel)"),
     "tasks.plan": ("Care tasks", "Add care tasks for linked clients from the app (and edit own ones; only supervisors remove tasks)"),
 }
 
@@ -50,9 +51,10 @@ DEFAULT_ROLES: list[dict] = [
                      "documents.upload", "documents.view", "tasks.view"]},
     {"name": "Caregiver", "kind": "caregiver", "description": "Looks after linked patients",
      "permissions": ["entries.write.behavioural", "entries.write.incident", "entries.write.medication",
-                     "documents.upload", "documents.view", "tasks.view", "tasks.complete"]},
+                     "documents.upload", "documents.view", "tasks.view", "tasks.complete",
+                     "medicines.manage"]},
     {"name": "Supervisor", "kind": "supervisor", "description": "Runs the care team in the admin panel",
-     "permissions": PANEL_PERMISSIONS + ["tasks.view", "tasks.complete"]},
+     "permissions": PANEL_PERMISSIONS + ["tasks.view", "tasks.complete", "medicines.manage"]},
     {"name": "Admin", "kind": "admin", "description": "Platform administrator (every permission)",
      "permissions": list(PERMISSIONS)},
 ]

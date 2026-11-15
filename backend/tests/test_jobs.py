@@ -125,10 +125,10 @@ def test_dead_push_tokens_are_removed(client, db, pair, monkeypatch):
     assert db.scalars(select(PushToken)).all() == []
 
 
-def test_generate_job_creates_rows_for_patients(client, db):
-    ana = sign_up(client, "Ana", "patient")
+def test_generate_job_creates_rows_for_patients(client, db, pair):
+    ana, sam = pair
     client.post("/medicines", json={"name": "M", "times": ["23:59"], "startDate": "2026-01-01"},
-                headers=ana.auth)
+                headers=sam.auth)
     before = len(db.scalars(select(Reminder)).all())
     tasks.generate_reminders(db)
     assert len(db.scalars(select(Reminder)).all()) >= before

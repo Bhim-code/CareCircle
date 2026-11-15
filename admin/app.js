@@ -115,7 +115,9 @@ const ACTION_LABEL = {
   'caregiver.view': 'Opened caregiver', 'user.company': 'Changed company',
   'profile.view': 'Opened profile', 'role.assign': 'Changed role', 'permissions.grant': 'Changed permissions',
   'documents.list': 'Viewed documents in the app', 'documents.upload': 'Uploaded a document',
-  'tasks.list': 'Viewed care tasks in the app', 'tasks.plan': 'Added a care task from the app', 'tasks.complete': 'Marked a care task', 'tasks.extra': 'Logged extra work',
+  'tasks.list': 'Viewed care tasks in the app', 'tasks.plan': 'Added a care task from the app',
+  'medicine.add': 'Added a medicine', 'medicine.change': 'Changed a medicine dosage',
+  'medicine.stop': 'Stopped a medicine', 'medicines.list': 'Looked at medicines', 'tasks.complete': 'Marked a care task', 'tasks.extra': 'Logged extra work',
   'admin.change.denied': 'Tried to change an account',
 };
 const STATUS_CLASS = { taken: 'text-taken', due: 'text-due', missed: 'text-missed', upcoming: 'text-upcoming', skipped: 'text-muted' };
@@ -919,7 +921,7 @@ async function companiesPage(root) {
 async function patientPage(root, patientId, tab) {
   const detail = await api(`/admin/patients/${encodeURIComponent(patientId)}`);
   const p = detail.patient;
-  const tabs = [['records', 'Records'], ['reminders', 'Reminders'], ['documents', 'Documents'],
+  const tabs = [['records', 'Records'], ['medicines', 'Medicines'], ['reminders', 'Reminders'], ['documents', 'Documents'],
     ...(can('tasks.view') ? [['plan', 'Care plan']] : [])];
   const body = h('section', { class: 'mt-6' }, loading());
 
@@ -934,7 +936,7 @@ async function patientPage(root, patientId, tab) {
     fact('Time zone', p.timezone),
     fact('Caregivers', detail.caregivers.length ? detail.caregivers.map((c) => c.name).join(', ') : 'None linked'),
     fact('Medicines', detail.medicines.length
-      ? detail.medicines.map((m) => `${m.name} at ${m.times.join(', ')}${m.stoppedAt ? ` (stopped ${fmtDateTime(m.stoppedAt)})`
+      ? detail.medicines.map((m) => `${m.name}${m.dosage ? ` (${m.dosage})` : ''} at ${m.times.join(', ')}${m.stoppedAt ? ` (stopped ${fmtDateTime(m.stoppedAt)})`
         : m.endDate ? ` (until ${fmtDate(m.endDate)})` : ''}`).join('; ')
       : 'None added'),
     fact('Records', String(detail.entriesTotal)),
@@ -949,6 +951,7 @@ async function patientPage(root, patientId, tab) {
 
   try {
     if (tab === 'plan') await carePlanTab(body, p);
+    else if (tab === 'medicines') await medicinesTab(body, p);
     else if (tab === 'reminders') await remindersTab(body, p);
     else if (tab === 'documents') await documentsTab(body, p);
     else await recordsTab(body, p);
@@ -1176,6 +1179,84 @@ async function todayPage(root) {
   ]));
 }
 
+async function medicinesTab(host, p) {
+  const medicines = await api(`/admin/patients/${p.id}/medicines`);
+  const editable = can('medicines.manage');
+  const list = medicines.length ? h('ul', { class: 'divide-y divide-rule' }, medicines.map((m) => h('li', { class: 'flex flex-wrap items-start justify-between gap-3 py-4' },
+    h('div', {},
+      h('div', {}, h('span', { class: `font-bold ${m.stoppedAt ? 'text-muted line-through' : ''}` }, m.name),
+        m.dosage ? h('span', { class: 'ml-3' }, m.dosage) : null),
+      h('p', { class: 'text-sm text-muted' }, `At ${m.times.join(', ')}, from ${fmtDate(m.startDate)}${m.endDate ? ` until ${fmtDate(m.endDate)}` : ''}`),
+      m.stoppedAt ? h('p', { class: 'text-sm text-missed' }, `Stopped ${fmtDateTime(m.stoppedAt)}`) : null,
+      m.addedBy ? h('p', { class: 'text-sm text-muted' }, `Added by ${m.addedBy.name} (${m.addedBy.role})`) : null),
+    editable && !m.stoppedAt ? h('div', { class: 'flex gap-3 text-sm' },
+      h('button', { class: 'underline underline-offset-2', onclick: () => host.replaceChildren(dosageForm(m, () => medicinesTab(host, p))) }, 'Change dosage'),
+      h('button', { class: 'text-missed underline underline-offset-2', onclick: async () => {
+        const ok = await confirmAction(`Stop ${m.name}?`, 'No more reminders from now. Past doses and what was taken are kept.', 'Stop medicine');
+        if (!ok) return;
+        try { await api(`/admin/medicines/${m.id}`, { method: 'DELETE' }); toast(`${m.name} stopped.`); medicinesTab(host, p); } catch (err) { toast(err.message); }
+      } }, 'Stop')) : null)))
+    : h('p', { class: 'py-6 text-muted' }, 'No medicines added yet.');
+  host.replaceChildren(
+    h('div', { class: 'flex flex-wrap items-center justify-between gap-3' },
+      h('p', { class: 'max-w-prose text-muted' }, 'The patient is reminded at each time and confirms in the app. Medicines are added by supervisors here, or by linked caregivers in the app.'),
+      editable ? h('button', { class: primaryClass, onclick: () => host.replaceChildren(medicineForm(p, () => medicinesTab(host, p))) }, 'Add medicine') : null),
+    h('div', { class: 'mt-4' }, list));
+}
+
+function medicineForm(p, done) {
+  const today = new Date().toISOString().slice(0, 10);
+  const name = h('input', { id: 'm-name', maxlength: 100, class: `${inputClass} w-full` });
+  const dosage = h('input', { id: 'm-dosage', maxlength: 100, placeholder: 'e.g. 500 mg, 1 tablet with food', class: `${inputClass} w-full` });
+  const times = h('input', { id: 'm-times', placeholder: 'e.g. 08:00, 20:00', class: `${inputClass} w-full` });
+  const start = h('input', { id: 'm-start', type: 'date', value: today, class: inputClass });
+  const end = h('input', { id: 'm-end', type: 'date', class: inputClass });
+  const msg = h('p', { role: 'alert', class: 'text-sm text-missed' });
+  return h('form', { class: 'max-w-2xl space-y-4', novalidate: true, onsubmit: async (e) => {
+    e.preventDefault();
+    const list = times.value.split(/[ ,;]+/).map((t) => t.trim()).filter(Boolean)
+      .map((t) => (/^\d:\d\d$/.test(t) ? `0${t}` : t));
+    if (!name.value.trim()) { msg.textContent = 'Give the medicine a name.'; return; }
+    if (!list.length) { msg.textContent = 'Add at least one time, like 08:00.'; return; }
+    const body = { name: name.value.trim(), dosage: dosage.value.trim() || null, times: list,
+      startDate: start.value || today, endDate: end.value || null };
+    try {
+      await api(`/admin/patients/${p.id}/medicines`, { method: 'POST', body });
+      toast(`${body.name} added. ${p.name} will be reminded at ${list.join(', ')}.`);
+      done();
+    } catch (err) { msg.textContent = Object.values(err.fields || {})[0] || err.message; }
+  } },
+  h('h3', { class: 'text-lg font-bold' }, `Add a medicine for ${p.name}`),
+  h('div', { class: 'flex flex-col gap-1' }, h('label', { for: 'm-name', class: 'font-bold' }, 'Medicine'), name),
+  h('div', { class: 'flex flex-col gap-1' }, h('label', { for: 'm-dosage', class: 'font-bold' }, 'Dosage (optional)'), dosage),
+  h('div', { class: 'flex flex-col gap-1' }, h('label', { for: 'm-times', class: 'font-bold' }, `Times in ${p.timezone} time, 24-hour`), times),
+  h('div', { class: 'flex flex-wrap gap-4' },
+    h('div', { class: 'flex flex-col gap-1' }, h('label', { for: 'm-start', class: 'font-bold' }, 'Start'), start),
+    h('div', { class: 'flex flex-col gap-1' }, h('label', { for: 'm-end', class: 'font-bold' }, 'End (optional)'), end)),
+  msg,
+  h('div', { class: 'flex gap-3' }, h('button', { class: primaryClass }, 'Add medicine'),
+    h('button', { type: 'button', class: buttonClass, onclick: done }, 'Cancel')));
+}
+
+function dosageForm(m, done) {
+  const dosage = h('input', { id: 'm-new-dosage', maxlength: 100, value: m.dosage || '', class: `${inputClass} w-full` });
+  const msg = h('p', { role: 'alert', class: 'text-sm text-missed' });
+  return h('form', { class: 'max-w-xl space-y-4', novalidate: true, onsubmit: async (e) => {
+    e.preventDefault();
+    try {
+      await api(`/admin/medicines/${m.id}`, { method: 'PATCH', body: { dosage: dosage.value.trim() || null } });
+      toast(`Dosage of ${m.name} changed.`);
+      done();
+    } catch (err) { msg.textContent = Object.values(err.fields || {})[0] || err.message; }
+  } },
+  h('h3', { class: 'text-lg font-bold' }, `Change the dosage of ${m.name}`),
+  h('p', { class: 'text-sm text-muted' }, 'To change the times, stop this medicine and add it again, so past doses keep their schedule.'),
+  h('div', { class: 'flex flex-col gap-1' }, h('label', { for: 'm-new-dosage', class: 'font-bold' }, 'Dosage'), dosage),
+  msg,
+  h('div', { class: 'flex gap-3' }, h('button', { class: primaryClass }, 'Save'),
+    h('button', { type: 'button', class: buttonClass, onclick: done }, 'Cancel')));
+}
+
 async function carePlanTab(host, p) {
   const tasks = await api(`/admin/patients/${p.id}/tasks`);
   const editable = can('tasks.manage');
@@ -1308,7 +1389,7 @@ async function render() {
   root.replaceChildren(shell(path, loading()));
   try {
     const profile = /^\/people\/([0-9a-f-]{36})$/i.exec(path);
-    const patient = /^\/patients\/([0-9a-f-]{36})(?:\/(records|reminders|documents|plan))?$/i.exec(path);
+    const patient = /^\/patients\/([0-9a-f-]{36})(?:\/(records|medicines|reminders|documents|plan))?$/i.exec(path);
     const caregiver = /^\/caregivers\/([0-9a-f-]{36})$/i.exec(path);
     if (path === '/overview') await overviewPage(root);
     else if (path === '/patients') await peoplePage(root, { role: 'patient', title: 'Patients', route: '#/patients' });

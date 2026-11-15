@@ -27,28 +27,48 @@ def _add_reminder(db, patient_id: str, when: datetime, name: str = "Metformin") 
     return str(reminder.id)
 
 
-def test_add_and_list_medicines(client):
-    ana = sign_up(client, "Ana", "patient")
-    body = {"name": "Metformin", "times": ["20:00", "08:00"], "startDate": "2026-10-01", "endDate": None}
-    created = client.post("/medicines", json=body, headers=ana.auth)
-    assert created.status_code == 201
-    assert created.json()["times"] == ["08:00", "20:00"]
-    assert [m["name"] for m in client.get("/medicines", headers=ana.auth).json()] == ["Metformin"]
-
-
-def test_medicine_validation(client):
-    ana = sign_up(client, "Ana", "patient")
-    for bad in ({"times": ["8am"]}, {"times": []}, {"times": ["08:00", "08:00"]},
-                {"endDate": "2026-09-01"}, {"name": "  "}):
-        body = {"name": "Metformin", "times": ["08:00"], "startDate": "2026-10-01", **bad}
-        assert client.post("/medicines", json=body, headers=ana.auth).status_code == 422, bad
-
-
-def test_caregivers_cannot_use_patient_endpoints(client):
+@pytest.fixture
+def pair(client):
+    """Ana (patient) and Sam, her linked caregiver, who manages her medicines."""
     ana = sign_up(client, "Ana", "patient")
     sam = sign_up(client, "Sam", "caregiver")
     link(client, ana, sam)
-    assert client.get("/medicines", headers=sam.auth).status_code == 403
+    return ana, sam
+
+
+def test_add_and_list_medicines(client, pair):
+    ana, sam = pair
+    body = {"name": "Metformin", "dosage": "500 mg, 1 tablet", "times": ["20:00", "08:00"],
+            "startDate": "2026-10-01", "endDate": None}
+    created = client.post("/medicines", json=body, headers=sam.auth)
+    assert created.status_code == 201
+    assert created.json()["times"] == ["08:00", "20:00"]
+    [listed] = client.get("/medicines", headers=ana.auth).json()
+    assert listed["name"] == "Metformin" and listed["dosage"] == "500 mg, 1 tablet"
+    assert listed["patientId"] == ana.id and listed["addedBy"]["name"] == "Sam"
+
+
+def test_patients_cannot_add_or_stop_their_own_medicines(client, pair):
+    ana, sam = pair
+    body = {"name": "Metformin", "times": ["08:00"], "startDate": "2026-10-01"}
+    refused = client.post("/medicines", json=body, headers=ana.auth)
+    assert refused.status_code == 403 and "caregiver or supervisor" in refused.json()["error"]["message"]
+    medicine = client.post("/medicines", json=body, headers=sam.auth).json()
+    assert client.delete(f"/medicines/{medicine['id']}", headers=ana.auth).status_code == 403
+    assert client.patch(f"/medicines/{medicine['id']}", json={"dosage": "2"}, headers=ana.auth).status_code == 403
+
+
+def test_medicine_validation(client, pair):
+    _, sam = pair
+    for bad in ({"times": ["8am"]}, {"times": []}, {"times": ["08:00", "08:00"]},
+                {"endDate": "2026-09-01"}, {"name": "  "}, {"dosage": "x" * 101}):
+        body = {"name": "Metformin", "times": ["08:00"], "startDate": "2026-10-01", **bad}
+        assert client.post("/medicines", json=body, headers=sam.auth).status_code == 422, bad
+
+
+def test_caregivers_read_linked_patients_medicines(client, pair):
+    _, sam = pair
+    assert client.get("/medicines", headers=sam.auth).status_code == 200
     # Reminders are different: a linked caregiver may read them (see test_skip_doses.py).
     assert client.get("/reminders?day=2026-10-15", headers=sam.auth).status_code == 200
     # Documents are different: a linked caregiver may see them (see test_documents.py).
@@ -66,7 +86,7 @@ def test_reminders_are_the_patients_own_and_in_contract_shape(client, db):
     assert response.status_code == 200
     [reminder] = response.json()
     # The contract fields, plus additions (see CONTRACT-NOTES.md).
-    assert set(reminder) == {"id", "medicineName", "scheduledAt", "acknowledged",
+    assert set(reminder) == {"id", "medicineName", "dosage", "scheduledAt", "acknowledged",
                              "skipped", "status", "patientId", "patientName"}
     assert reminder["patientId"] == ana.id and reminder["skipped"] is False
     assert reminder["medicineName"] == "Metformin"
@@ -153,30 +173,30 @@ def test_daylight_saving_day_keeps_local_clock_times(db):
     assert end - start == timedelta(hours=25)
 
 
-def test_stop_medicine_keeps_history_and_ends_future_doses(client, db):
-    ana = sign_up(client, "Ana", "patient")
+def test_stop_medicine_keeps_history_and_ends_future_doses(client, db, pair):
+    ana, sam = pair
     past = _add_reminder(db, ana.id, datetime.now(UTC) - timedelta(days=2))
     medicine_id = db.scalar(select(Reminder.medicine_id).where(Reminder.id == uuid.UUID(past)))
     db.add(Reminder(patient_id=uuid.UUID(ana.id), medicine_id=medicine_id,
                     scheduled_at=datetime.now(UTC) + timedelta(days=1)))
     db.commit()
-    bob = sign_up(client, "Bob", "patient")
-    assert client.delete(f"/medicines/{medicine_id}", headers=bob.auth).status_code == 404
-    assert client.delete(f"/medicines/{medicine_id}", headers=ana.auth).status_code == 204
-    assert client.delete(f"/medicines/{medicine_id}", headers=ana.auth).status_code == 204
+    eve = sign_up(client, "Eve", "caregiver")  # not linked to Ana
+    assert client.delete(f"/medicines/{medicine_id}", headers=eve.auth).status_code == 404
+    assert client.delete(f"/medicines/{medicine_id}", headers=sam.auth).status_code == 204
+    assert client.delete(f"/medicines/{medicine_id}", headers=sam.auth).status_code == 204
     remaining = list(db.scalars(select(Reminder.id)))
     assert [str(r) for r in remaining] == [past]
     [medicine] = client.get("/medicines", headers=ana.auth).json()
     assert medicine["stoppedAt"]
 
 
-def test_stopping_on_the_first_day_keeps_a_confirmed_dose(client, db):
+def test_stopping_on_the_first_day_keeps_a_confirmed_dose(client, db, pair):
     # Every hour of the day, so some doses are past and some are still to come.
-    ana = sign_up(client, "Ana", "patient")
+    ana, sam = pair
     times = [f"{h:02d}:00" for h in range(0, 24, 2)]
     today = datetime.now(UTC).date().isoformat()
     medicine = client.post("/medicines", json={"name": "M", "times": times, "startDate": today},
-                           headers=ana.auth).json()
+                           headers=sam.auth).json()
     # Pretend the medicine was added yesterday so today's earlier doses exist, then confirm one.
     db.execute(update(Medicine).where(Medicine.id == uuid.UUID(medicine["id"]))
                .values(created_at=datetime.now(UTC) - timedelta(days=1)))
@@ -189,7 +209,7 @@ def test_stopping_on_the_first_day_keeps_a_confirmed_dose(client, db):
     taken.acknowledged_at = datetime.now(UTC)
     db.commit()
 
-    assert client.delete(f"/medicines/{medicine['id']}", headers=ana.auth).status_code == 204
+    assert client.delete(f"/medicines/{medicine['id']}", headers=sam.auth).status_code == 204
     after = client.get(f"/reminders?day={today}&timezone=UTC", headers=ana.auth).json()
     assert any(r["acknowledged"] for r in after)  # history kept
     assert all(r["scheduledAt"] < datetime.now(UTC).isoformat() for r in after)  # nothing new
