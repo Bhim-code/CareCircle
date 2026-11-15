@@ -145,6 +145,8 @@ const ICONS = {
   filter: ['M22 3H2l8 9.46V19l4 2v-8.54L22 3z'],
   arrowLeft: ['m12 19-7-7 7-7', 'M19 12H5'],
   menu: ['M4 6h16', 'M4 12h16', 'M4 18h16'],
+  panelLeft: [['rect', { x: 3, y: 3, width: 18, height: 18, rx: 2 }], 'M9 3v18', 'm16 15-3-3 3-3'],
+  panelOpen: [['rect', { x: 3, y: 3, width: 18, height: 18, rx: 2 }], 'M9 3v18', 'm14 9 3 3-3 3'],
   save: ['M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z', 'M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7', 'M7 3v4a1 1 0 0 0 1 1h7'],
 };
 
@@ -278,6 +280,34 @@ function navLink(href, label, current, iconName, extra = null) {
   }, ic(iconName, `h-[1.15rem] w-[1.15rem] ${active ? '' : 'text-muted group-hover:text-sage-dark'}`), h('span', { class: 'flex-1' }, label), extra);
 }
 
+/** Computers: slide the side menu out (or back in). Remembered in this browser. */
+function setNavCollapsed(collapsed) {
+  document.documentElement.classList.toggle('nav-collapsed', collapsed);
+  try { localStorage.setItem('cc.navCollapsed', collapsed ? '1' : '0'); } catch { /* fine: not remembered */ }
+  document.querySelectorAll('.nav-toggle').forEach((btn) => {
+    const label = collapsed ? 'Show the menu' : 'Hide the menu';
+    btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+    btn.replaceChildren(ic(collapsed ? 'panelOpen' : 'panelLeft', 'h-5 w-5'));
+  });
+}
+
+/** Phones: open or close the menu drawer. */
+function setNavOpen(open) {
+  document.documentElement.classList.toggle('nav-open', open);
+  document.querySelectorAll('button[aria-controls="side-nav"]').forEach((btn) => {
+    if (!btn.classList.contains('nav-toggle')) btn.setAttribute('aria-expanded', String(open));
+  });
+  if (open) { const first = document.querySelector('#side-nav nav a'); if (first) first.focus(); }
+}
+
+try { if (localStorage.getItem('cc.navCollapsed') === '1') document.documentElement.classList.add('nav-collapsed'); } catch { /* fine */ }
+window.addEventListener('hashchange', () => setNavOpen(false));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.documentElement.classList.contains('nav-open')) setNavOpen(false);
+});
+
 /** A labelled group of menu links (left out when the person can open none of them). */
 function navGroup(label, links) {
   const shown = links.filter(Boolean);
@@ -291,19 +321,94 @@ function navGroup(label, links) {
 let unreadCount = 0;
 const poppedIds = new Set();
 
-function unreadBadge() {
-  return h('span', { id: 'nav-unread', class: `${unreadCount ? '' : 'hidden '}min-w-[1.5rem] rounded-full bg-missed px-2 text-center text-xs font-bold text-white`,
-    'aria-label': `${unreadCount} unread` }, String(unreadCount));
+const bellLabel = () => (unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications');
+
+/** The bell at the top right (icon only). Its red count shows unread notifications. */
+function bellControl() {
+  return h('button', { type: 'button', class: 'bell-btn glass relative grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink hover:text-sage-dark',
+    'aria-label': bellLabel(), title: 'Notifications', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'bell-panel',
+    onclick: (e) => { e.stopPropagation(); toggleBellPanel(); } },
+  h('span', { class: 'bell-icon inline-flex' }, ic('bell', 'h-5 w-5')),
+  h('span', { 'aria-hidden': 'true',
+    class: `bell-badge absolute -right-1 -top-1 min-w-[1.3rem] rounded-full bg-missed px-1 text-center text-[0.7rem] font-bold leading-5 text-white ring-2 ring-paper ${unreadCount ? '' : 'hidden'}` },
+  unreadCount > 9 ? '9+' : String(unreadCount)));
 }
 
 function setUnread(count) {
+  const grew = count > unreadCount;
   unreadCount = count;
-  const badge = document.getElementById('nav-unread');
-  if (!badge) return;
-  badge.textContent = String(count);
-  badge.setAttribute('aria-label', `${count} unread`);
-  badge.classList.toggle('hidden', !count);
+  document.querySelectorAll('.bell-btn').forEach((btn) => btn.setAttribute('aria-label', bellLabel()));
+  document.querySelectorAll('.bell-badge').forEach((badge) => {
+    badge.textContent = count > 9 ? '9+' : String(count);
+    badge.classList.toggle('hidden', !count);
+    if (grew) { badge.classList.remove('badge-pop'); void badge.offsetWidth; badge.classList.add('badge-pop'); }
+  });
+  if (grew) {
+    document.querySelectorAll('.bell-icon').forEach((icon) => {
+      icon.classList.remove('bell-ring'); void icon.offsetWidth; icon.classList.add('bell-ring');
+    });
+  }
 }
+
+/** One notification, as a row in the bell's panel and on the Notifications page. */
+function noticeRow(n, compact, onDone) {
+  const markRead = () => api(`/notifications/${n.id}/read`, { method: 'POST' }).catch(() => {});
+  return h('li', { class: `flex items-start gap-3 rounded-xl px-3 py-3 ${n.readAt ? '' : 'bg-white'}` },
+    h('span', { class: 'relative' }, iconBadge(n.kind === 'permissions.changed' ? 'shield' : 'bell', n.readAt ? 'muted' : 'sage'),
+      n.readAt ? null : h('span', { class: 'absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-white bg-missed', 'aria-hidden': 'true' })),
+    h('div', { class: 'min-w-0 flex-1' },
+      h('p', { class: `leading-snug ${n.readAt ? '' : 'font-bold'}` }, n.title, n.readAt ? null : h('span', { class: 'sr-only' }, ' (unread)')),
+      h('p', { class: `mt-1 text-sm text-muted ${compact ? 'line-clamp-2' : 'max-w-prose'}` }, n.body),
+      h('div', { class: 'mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs' },
+        h('span', { class: 'inline-flex items-center gap-1 text-muted' }, ic('clock', 'h-3.5 w-3.5'), fmtDateTime(n.createdAt)),
+        n.aboutUserId && can('people.view') ? h('a', { href: `#/people/${n.aboutUserId}`, class: 'inline-flex items-center gap-1 font-bold text-sage-dark hover:underline',
+          onclick: () => { markRead(); closeBellPanel(); } }, ic('user', 'h-3.5 w-3.5'), 'Open their page') : null,
+        n.readAt ? null : h('button', { class: 'inline-flex items-center gap-1 font-bold text-muted hover:text-ink',
+          onclick: async (e) => { e.stopPropagation(); await markRead(); if (onDone) onDone(); } }, ic('check', 'h-3.5 w-3.5'), 'Mark as read'))));
+}
+
+function closeBellPanel() {
+  const panel = document.getElementById('bell-panel');
+  if (panel.classList.contains('hidden')) return;
+  panel.classList.add('hidden');
+  document.querySelectorAll('.bell-btn').forEach((btn) => btn.setAttribute('aria-expanded', 'false'));
+}
+
+async function toggleBellPanel() {
+  const panel = document.getElementById('bell-panel');
+  if (!panel.classList.contains('hidden')) { closeBellPanel(); return; }
+  hideNoticePopup();
+  document.querySelectorAll('.bell-btn').forEach((btn) => btn.setAttribute('aria-expanded', 'true'));
+  panel.classList.remove('hidden');
+  const fill = async () => {
+    panel.replaceChildren(h('div', { class: 'glass drop-in rounded-2xl p-4 text-muted' }, 'Loading…'));
+    let data;
+    try { data = await api('/notifications?limit=6'); } catch { panel.replaceChildren(h('div', { class: 'glass rounded-2xl p-4 text-missed' }, 'Could not load notifications.')); return; }
+    setUnread(data.unread);
+    panel.replaceChildren(h('section', { role: 'dialog', 'aria-label': 'Notifications', class: 'glass drop-in rounded-2xl p-2' },
+      h('div', { class: 'flex items-center justify-between gap-3 px-3 pb-2 pt-2' },
+        h('h2', { class: 'font-bold' }, 'Notifications', data.unread ? h('span', { class: 'ml-2 rounded-full bg-missed px-2 text-xs text-white' }, `${data.unread} new`) : null),
+        data.unread ? h('button', { class: `${linkActionClass} text-sm`, onclick: async (e) => {
+          e.stopPropagation(); await api('/notifications/read-all', { method: 'POST' }); fill();
+        } }, ic('check'), 'Mark all as read') : null),
+      data.items.length
+        ? h('ol', { class: 'max-h-[60vh] space-y-1 overflow-y-auto' }, data.items.map((n) => noticeRow(n, true, fill)))
+        : h('p', { class: 'flex flex-col items-center gap-2 px-3 py-8 text-center text-sm text-muted' }, iconBadge('bell', 'muted'), 'Nothing new. You are told here when someone\'s permissions change.'),
+      h('a', { href: '#/notifications', onclick: closeBellPanel,
+        class: 'mt-1 flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold text-sage-dark hover:bg-white' }, 'See all notifications')));
+  };
+  await fill();
+}
+
+document.addEventListener('click', (e) => {
+  const panel = document.getElementById('bell-panel');
+  if (panel && !panel.contains(e.target)) closeBellPanel();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const panel = document.getElementById('bell-panel');
+  if (panel && !panel.classList.contains('hidden')) { closeBellPanel(); const btn = [...document.querySelectorAll('.bell-btn')].find((b) => b.offsetParent); if (btn) btn.focus(); }
+});
 
 function lastPopped() {
   try { return localStorage.getItem(`cc.popped.${session.get().user.id}`) || ''; } catch { return ''; }
@@ -313,25 +418,32 @@ function rememberPopped(createdAt) {
   try { localStorage.setItem(`cc.popped.${session.get().user.id}`, createdAt); } catch { /* fine: it may pop again */ }
 }
 
+function hideNoticePopup() {
+  const box = document.getElementById('notice-pop');
+  clearTimeout(showNoticePopup.timer);
+  if (box.classList.contains('hidden')) return;
+  const card = box.firstElementChild;
+  if (!card || matchMedia('(prefers-reduced-motion: reduce)').matches) { box.classList.add('hidden'); return; }
+  card.classList.add('fade-up');
+  setTimeout(() => box.classList.add('hidden'), 320);
+}
+
+/** A new notification drops down from the bell, stays a few seconds, then lifts away. */
 function showNoticePopup(note, more) {
   const box = document.getElementById('notice-pop');
-  const close = () => box.classList.add('hidden');
-  box.replaceChildren(h('div', { role: 'status', 'aria-live': 'polite',
-    class: 'flex gap-3 rounded-lg border border-rule border-l-4 border-l-sage bg-white p-4 shadow-[0_8px_24px_rgba(28,36,51,0.12)]' },
-  iconBadge('bell'),
-  h('div', { class: 'min-w-0 flex-1' },
-    h('div', { class: 'flex items-start justify-between gap-3' },
-      h('p', { class: 'font-bold leading-snug' }, note.title),
-      h('button', { class: 'grid h-7 w-7 shrink-0 place-items-center rounded text-muted hover:bg-paper hover:text-ink', 'aria-label': 'Close', onclick: close }, ic('x'))),
-    h('p', { class: 'mt-1 line-clamp-3 text-sm text-muted' }, note.body),
-    h('div', { class: 'mt-2 flex flex-wrap items-center gap-1 text-sm' },
-      h('a', { href: '#/notifications', class: linkActionClass, onclick: close }, ic('bell'),
-        more ? `See all (${more + 1} new)` : 'See notifications'),
-      note.aboutUserId && can('people.view') ? h('a', { href: `#/people/${note.aboutUserId}`, class: linkActionClass,
-        onclick: () => { close(); api(`/notifications/${note.id}/read`, { method: 'POST' }).catch(() => {}); } }, ic('user'), 'Open their page') : null))));
+  if (!document.getElementById('bell-panel').classList.contains('hidden')) return;  // the panel is open: it shows it
+  box.replaceChildren(h('div', { role: 'status', 'aria-live': 'polite', class: 'glass drop-in flex gap-3 rounded-2xl p-4' },
+    iconBadge('bell'),
+    h('div', { class: 'min-w-0 flex-1' },
+      h('div', { class: 'flex items-start justify-between gap-3' },
+        h('p', { class: 'font-bold leading-snug' }, note.title),
+        h('button', { class: 'grid h-7 w-7 shrink-0 place-items-center rounded-full text-muted hover:bg-white hover:text-ink', 'aria-label': 'Close', onclick: hideNoticePopup }, ic('x'))),
+      h('p', { class: 'mt-1 line-clamp-2 text-sm text-muted' }, note.body),
+      h('button', { class: `${linkActionClass} mt-1 -ml-1.5 text-sm`, onclick: (e) => { e.stopPropagation(); hideNoticePopup(); toggleBellPanel(); } },
+        more ? `Open notifications (${more + 1} new)` : 'Open notifications'))));
   box.classList.remove('hidden');
   clearTimeout(showNoticePopup.timer);
-  showNoticePopup.timer = setTimeout(close, 15000);
+  showNoticePopup.timer = setTimeout(hideNoticePopup, 8000);
 }
 
 async function checkNotifications() {
@@ -356,7 +468,7 @@ async function notificationsPage(root) {
   const data = await api('/notifications?limit=50');
   setUnread(data.unread);
   const list = data.items.length ? h('ol', { class: 'space-y-2' }, data.items.map((n) => h('li', {
-    class: `flex flex-wrap items-start gap-4 rounded-lg border px-4 py-4 ${n.readAt ? 'border-rule bg-transparent' : 'border-sage/40 bg-white'}` },
+    class: `flex flex-wrap items-start gap-4 rounded-2xl border px-4 py-4 ${n.readAt ? 'border-rule bg-transparent' : 'border-sage/30 bg-white'}` },
   h('span', { class: 'relative' }, iconBadge(n.kind === 'permissions.changed' ? 'shield' : 'bell', n.readAt ? 'muted' : 'sage'),
     n.readAt ? null : h('span', { class: 'absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-white bg-missed', 'aria-hidden': 'true' })),
   h('div', { class: 'min-w-0 flex-1' },
@@ -389,7 +501,6 @@ function shell(current, content) {
   const nav = h('nav', { 'aria-label': 'Main', class: 'space-y-1' },
     navGroup(null, [
       navLink('#/overview', 'Overview', current, 'overview'),
-      navLink('#/notifications', 'Notifications', current, 'bell', unreadBadge()),
       can('tasks.view') ? navLink('#/today', 'Today', current, 'today') : null]),
     navGroup('Care', [
       can('records.view') ? navLink('#/patients', 'Patients', current, 'patient') : null,
@@ -423,22 +534,37 @@ function shell(current, content) {
       h('p', { class: 'truncate text-xs text-muted' }, admin ? 'Admin, all companies' : (s.roleName || 'Supervisor'))),
     signOut) : null;
 
-  // Phones: the menu folds away under a button so the page starts at the top of the screen.
-  const menuButton = h('button', { type: 'button', class: `${buttonClass} md:hidden`, 'aria-expanded': 'false', 'aria-controls': 'side-menu',
-    onclick: () => {
-      const open = menuButton.getAttribute('aria-expanded') !== 'true';
-      menuButton.setAttribute('aria-expanded', String(open));
-      document.getElementById('side-menu').classList.toggle('hidden', !open);
-    } }, ic('menu'), 'Menu', unreadCount ? h('span', { class: 'rounded-full bg-missed px-1.5 text-xs text-white' }, unreadCount) : null);
+  const collapsed = document.documentElement.classList.contains('nav-collapsed');
+  // Computers: hide or show the side menu. Phones: open the menu drawer.
+  const desktopToggle = h('button', { type: 'button', class: 'nav-toggle grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted hover:bg-white hover:text-ink',
+    'aria-controls': 'side-nav', 'aria-expanded': collapsed ? 'false' : 'true',
+    'aria-label': collapsed ? 'Show the menu' : 'Hide the menu', title: collapsed ? 'Show the menu' : 'Hide the menu',
+    onclick: () => setNavCollapsed(!document.documentElement.classList.contains('nav-collapsed')) },
+  ic(collapsed ? 'panelOpen' : 'panelLeft', 'h-5 w-5'));
+  const menuButton = h('button', { type: 'button', class: `${buttonClass} md:hidden`, 'aria-expanded': 'false', 'aria-controls': 'side-nav',
+    onclick: () => setNavOpen(true) }, ic('menu'), 'Menu');
+  const closeDrawer = h('button', { type: 'button', class: 'grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-white hover:text-ink md:hidden',
+    'aria-label': 'Close the menu', onclick: () => setNavOpen(false) }, ic('x', 'h-5 w-5'));
+  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  // Computers: a glass bar that stays at the top; the page scrolls under it.
+  const topBar = h('div', { class: 'glass sticky top-3 z-30 mb-8 hidden items-center justify-between gap-4 rounded-2xl px-3 py-2 md:flex' },
+    h('div', { class: 'flex items-center gap-3' }, desktopToggle,
+      h('div', { class: 'topbar-brand' }, brandLogo()),
+      h('p', { class: 'inline-flex items-center gap-2 text-sm text-muted' }, ic('today'), today)),
+    bellControl());
 
-  return h('div', { class: 'min-h-screen md:grid md:grid-cols-[16rem_1fr]' },
-    h('aside', { class: 'border-b border-rule bg-paper px-4 py-4 md:sticky md:top-0 md:flex md:h-screen md:flex-col md:border-b-0 md:border-r md:py-7' },
-      h('div', { class: 'flex items-center justify-between gap-3 px-3' }, brandLogo(), menuButton),
-      h('div', { id: 'side-menu', class: 'hidden md:flex md:min-h-0 md:flex-1 md:flex-col' },
-        company,
-        h('div', { class: 'mt-3 md:min-h-0 md:flex-1 md:overflow-y-auto' }, nav),
-        h('div', { class: 'mt-4 px-1' }, me))),
-    h('main', { id: 'main', tabindex: '-1', class: 'mx-auto w-full min-w-0 max-w-6xl px-4 py-8 md:px-10 md:py-10' }, content));
+  return h('div', { class: 'min-h-screen' },
+    // Phones: a slim bar with the logo, the bell and the menu button.
+    h('header', { class: 'flex items-center justify-between gap-3 border-b border-rule bg-paper px-4 py-3 md:hidden' },
+      brandLogo(), h('div', { class: 'flex items-center gap-2' }, bellControl(), menuButton)),
+    h('div', { class: 'nav-backdrop', 'aria-hidden': 'true', onclick: () => setNavOpen(false) }),
+    h('aside', { id: 'side-nav', class: 'side-nav flex flex-col border-r border-rule bg-paper px-4 py-6 md:py-7' },
+      h('div', { class: 'flex items-center justify-between gap-3 px-3' }, brandLogo(), closeDrawer),
+      company,
+      h('div', { class: 'mt-3 min-h-0 flex-1 overflow-y-auto' }, nav),
+      h('div', { class: 'mt-4 px-1' }, me)),
+    h('div', { class: 'page-wrap' },
+      h('main', { id: 'main', tabindex: '-1', class: 'mx-auto w-full min-w-0 max-w-6xl px-4 pb-10 pt-6 md:px-10 md:pt-3' }, topBar, content)));
 }
 
 /** CareCircle's logo comes from the backend (GET /branding), so an admin can change it. */
@@ -646,39 +772,43 @@ async function overviewPage(root) {
     style: `width:${(n / t.total) * 100}%`,
   })) : null);
 
-  const figure = (n, label, iconName) => h('div', { class: 'flex items-start gap-3' }, iconBadge(iconName),
-    h('div', {}, h('dd', { class: 'text-3xl font-bold leading-none' }, n), h('dt', { class: 'mt-1.5 text-muted' }, label)));
+  // Bento grid: one large tile for the week's adherence, a wide tile for today's doses,
+  // tiles for what needs attention, and one small tile per count.
+  const tile = (cls, ...children) => h('div', { class: `rounded-2xl border border-rule bg-white p-5 ${cls}` }, ...children);
+  const stat = (n, label, iconName, href) => h(href ? 'a' : 'div', { href,
+    class: `flex flex-col justify-between gap-4 rounded-2xl border border-rule bg-white p-5 ${href ? 'hover:border-sage' : ''}` },
+  iconBadge(iconName), h('div', {}, h('p', { class: 'text-3xl font-bold leading-none' }, n), h('p', { class: 'mt-1.5 text-sm text-muted' }, label)));
+  const attention = (href, tone, iconName, text, action) => h('a', { href,
+    class: `flex flex-col justify-between gap-4 rounded-2xl border p-5 ${tone === 'missed' ? 'border-missed/25 bg-missed/5 text-missed hover:bg-missed/10' : 'border-due/25 bg-due/10 text-due hover:bg-due/15'}` },
+  iconBadge(iconName, tone), h('div', {}, h('p', { class: 'font-bold leading-snug' }, text), h('p', { class: 'mt-1 text-sm underline underline-offset-2' }, action)));
 
   const waiting = can('people.view') ? (await api('/admin/users?role=pending&pageSize=1')).total : 0;
   const missedTasks = can('tasks.view')
     ? (await api('/admin/today')).reduce((n, d) => n + d.counts.missed, 0) : 0;
+  const needs = [
+    missedTasks ? attention('#/today?show=attention', 'missed', 'alert', `${missedTasks} care ${missedTasks === 1 ? 'task was' : 'tasks were'} missed today`, 'Open Today') : null,
+    waiting ? attention('#/people?role=pending', 'due', 'userPlus', `${waiting} ${waiting === 1 ? 'person is' : 'people are'} waiting for a role`, 'Assign roles') : null,
+  ].filter(Boolean);
   root.replaceChildren(shell('#/overview', [
-    missedTasks || waiting ? h('div', { class: 'mb-8 grid gap-3 lg:grid-cols-2' },
-      missedTasks ? h('a', { href: '#/today?show=attention', class: 'flex items-center gap-3 rounded-lg border border-missed/30 bg-missed/5 px-4 py-3 text-missed hover:bg-missed/10' },
-        iconBadge('alert', 'missed'),
-        h('span', { class: 'flex-1 font-bold' }, `${missedTasks} care ${missedTasks === 1 ? 'task was' : 'tasks were'} missed today`),
-        h('span', { class: 'text-sm underline underline-offset-2' }, 'Open Today')) : null,
-      waiting ? h('a', { href: '#/people?role=pending', class: 'flex items-center gap-3 rounded-lg border border-due/30 bg-due/10 px-4 py-3 text-due hover:bg-due/15' },
-        iconBadge('userPlus', 'due'),
-        h('span', { class: 'flex-1 font-bold' }, `${waiting} ${waiting === 1 ? 'person is' : 'people are'} waiting for a role`),
-        h('span', { class: 'text-sm underline underline-offset-2' }, 'Assign roles')) : null) : null,
     pageTitle(data.company ? data.company.name : 'All companies',
       h('p', { class: 'inline-flex items-center gap-2 text-sm text-muted' }, ic('clock'), `Times shown in ${TZ}`)),
-    h('section', { class: 'grid gap-10 border-b border-rule pb-10 md:grid-cols-[auto_1fr] md:items-center' },
-      ring(data.adherenceLast7Days, 196),
-      h('div', {},
-        h('h2', { class: 'text-xl font-bold' }, "Today's doses"),
-        h('p', { class: 'mt-1 text-muted' }, t.total ? `${t.total} scheduled for ${data.company ? 'your company\'s' : 'all'} patients.` : 'No doses are scheduled today.'),
-        h('div', { class: 'mt-5' }, bar),
-        h('ul', { class: 'mt-4 flex flex-wrap gap-x-6 gap-y-2' },
+    h('div', { class: 'grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4' },
+      tile('col-span-2 flex items-center justify-center lg:row-span-2', ring(data.adherenceLast7Days, 196)),
+      tile('col-span-2',
+        h('div', { class: 'flex items-center gap-3' }, iconBadge('pill'), h('h2', { class: 'text-lg font-bold' }, "Today's doses")),
+        h('p', { class: 'mt-2 text-muted' }, t.total ? `${t.total} scheduled for ${data.company ? 'your company\'s' : 'all'} patients.` : 'No doses are scheduled today.'),
+        h('div', { class: 'mt-4' }, bar),
+        h('ul', { class: 'mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm' },
           parts.map(([k, n]) => h('li', {}, h('span', { class: `font-bold ${STATUS_CLASS[k]}` }, n), ' ', STATUS_LABEL[k].toLowerCase()))),
-        t.missed ? h('p', { class: 'mt-4' }, h('a', { href: '#/patients', class: 'text-sage-dark underline underline-offset-2' },
-          'Find the patients with missed doses')) : null)),
-    h('dl', { class: 'grid grid-cols-2 gap-8 pt-10 md:grid-cols-4' },
-      figure(data.patients, 'active patients', 'patient'),
-      figure(data.caregivers, 'active caregivers', 'caregiver'),
-      figure(data.activeLinks, 'caregiver links', 'link'),
-      figure(data.entriesLast7Days, 'records written this week', 'records')),
+        t.missed ? h('p', { class: 'mt-3 text-sm' }, h('a', { href: '#/patients', class: 'font-bold text-sage-dark underline underline-offset-2' },
+          'Find the patients with missed doses')) : null),
+      needs.length ? needs.map((n) => h('div', { class: `col-span-2 flex [&>a]:w-full ${needs.length === 1 ? '' : 'sm:col-span-1'}` }, n))
+        : tile('col-span-2 flex items-center gap-3', iconBadge('check'),
+          h('div', {}, h('p', { class: 'font-bold' }, 'Nothing needs attention'), h('p', { class: 'text-sm text-muted' }, 'No missed care tasks and nobody waiting for a role.'))),
+      stat(data.patients, 'active patients', 'patient', can('records.view') ? '#/patients' : null),
+      stat(data.caregivers, 'active caregivers', 'caregiver', can('people.view') ? '#/caregivers' : null),
+      stat(data.activeLinks, 'caregiver links', 'link', null),
+      stat(data.entriesLast7Days, 'records written this week', 'records', null)),
   ]));
 }
 
