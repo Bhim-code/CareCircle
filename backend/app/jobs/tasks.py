@@ -32,7 +32,7 @@ from app.db.models import (
     UserPreferences,
 )
 from app.jobs import notify
-from app.services import notifications, photos
+from app.services import emails, notifications, photos
 from app.services.reminders import generate_upcoming
 from app.services import care_tasks as ct
 
@@ -68,6 +68,15 @@ def _release(db: Session, reminder_id, recipient_id, channel: str) -> None:
 def _minutes(minutes):
     """SQL interval of a number of minutes (a column or an expression)."""
     return func.make_interval(0, 0, 0, 0, 0, minutes)
+
+
+
+def _company_name(db: Session, company_id) -> str | None:
+    """For "Sent by CareCircle for <company>" at the bottom of an email."""
+    if company_id is None:
+        return None
+    company = db.get(Organization, company_id)
+    return company.name if company else None
 
 
 def send_missed_dose_alerts(db: Session, now: datetime | None = None) -> int:
@@ -107,9 +116,8 @@ def send_missed_dose_alerts(db: Session, now: datetime | None = None) -> int:
             if not _claim(db, reminder_id, caregiver_id, channel):
                 continue  # already sent
             try:
-                ok = (notify.email(caregiver_email, f"CareCircle: {patient_name} missed a dose",
-                                   f"Hello {caregiver_name},\n\n{message}\n\n"
-                                   "You can change these alerts in the CareCircle app settings.")
+                ok = (notify.email(caregiver_email, emails.missed_dose_for_caregiver(
+                          caregiver_name, patient_name, scheduled_at, patient_tz))
                       if channel == "email" else notify.phone_call(str(caregiver_id), message))
             except Exception:  # noqa: BLE001 - one failure must not stop the others
                 ok = False
@@ -178,9 +186,9 @@ def _alert_supervisors_of_missed_doses(db: Session, now: datetime) -> int:
                 if not _claim(db, reminder_id, sup_id, channel):
                     continue
                 try:
-                    ok = (notify.email(sup_email, f"CareCircle: {patient_name} missed a dose (supervisor alert)",
-                                       f"Hello {sup_name},\n\n{message}\n\n"
-                                       "You can see their reminders in the CareCircle admin panel.")
+                    ok = (notify.email(sup_email, emails.missed_dose_for_supervisor(
+                              sup_name, patient_name, patient_id, scheduled_at, patient_tz, why,
+                              _company_name(db, company_id)))
                           if channel == "email" else notify.phone_call(str(sup_id), message))
                 except Exception:  # noqa: BLE001 - one failure must not stop the others
                     ok = False
@@ -297,8 +305,9 @@ def send_task_alerts(db: Session, now: datetime | None = None) -> int:
                 if not _claim_task_alert(db, task.id, day, person.id, stage):
                     continue
                 try:
-                    ok = notify.email(person.email, f"CareCircle: a task for {patient.name} is not done",
-                                      f"Hello {person.name},\n\n{message}\n\nOpen CareCircle to see the day.")
+                    ok = notify.email(person.email, emails.task_not_done(
+                        person.name, patient.name, patient.id, ct.due_at(task, day, tz), day, patient.timezone,
+                        stage == "supervisor", _company_name(db, patient.organization_id)))
                 except Exception:  # noqa: BLE001
                     ok = False
                 if ok:

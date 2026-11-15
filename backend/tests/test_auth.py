@@ -144,7 +144,7 @@ def test_password_reset_never_reveals_if_email_exists(client):
 def test_password_reset_flow_changes_password_and_signs_out_everywhere(client):
     ana = sign_up(client, "Ana", "patient", email="ana@test.example")
     client.post("/auth/password-reset", json={"email": "ana@test.example"})
-    token = re.search(r"token=([\w-]+)", mailer.outbox[-1].get_content()).group(1)
+    token = re.search(r"token=([\w-]+)", mailer.text_of(mailer.outbox[-1])).group(1)
 
     weak = client.post("/auth/password-reset/confirm", json={"token": token, "newPassword": "x"})
     assert weak.status_code == 422
@@ -159,7 +159,7 @@ def test_password_reset_flow_changes_password_and_signs_out_everywhere(client):
 def test_reset_email_contains_no_health_information(client):
     sign_up(client, "Ana", "patient", email="ana@test.example")
     client.post("/auth/password-reset", json={"email": "ana@test.example"})
-    body = mailer.outbox[-1].get_content().lower()
+    body = mailer.text_of(mailer.outbox[-1]).lower()
     assert "medicine" not in body and "dose" not in body
 
 

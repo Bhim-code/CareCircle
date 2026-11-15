@@ -56,8 +56,9 @@ def test_missed_dose_alert_sent_once(client, db, pair):
     assert tasks.send_missed_dose_alerts(db) == 0  # second run: nothing new
     [message] = _alert_emails()
     assert message["To"] == sam.email
-    body = message.get_content()
+    body = mailer.text_of(message)
     assert "Ana" in body and "Metformin" not in body and "Metformin" not in message["Subject"]
+    assert "Ana" in mailer.html_of(message) and "Metformin" not in mailer.html_of(message)
 
 
 def test_no_alert_before_10_minutes_or_after_confirming(client, db, pair):
@@ -173,7 +174,7 @@ def test_supervisor_is_told_when_caregivers_did_not_get_it_confirmed(client, db,
     assert tasks.send_missed_dose_alerts(db, now=later) == 1  # now the supervisor
     [message] = _supervisor_alerts()
     assert message["To"] == sue.email  # never Rita, from another company
-    body = message.get_content()
+    body = mailer.text_of(message)
     assert "Ana" in body and "caregivers were alerted" in body
     assert "Metformin" not in body and "Metformin" not in message["Subject"]
     assert tasks.send_missed_dose_alerts(db, now=later) == 0  # once only
@@ -187,7 +188,7 @@ def test_supervisor_is_told_at_once_when_no_caregiver_is_linked(client, db):
     _reminder(db, bob.id, minutes_ago=61)
     assert tasks.send_missed_dose_alerts(db) == 1
     [message] = _supervisor_alerts()
-    assert message["To"] == sue.email and "No caregiver is linked" in message.get_content()
+    assert message["To"] == sue.email and "No caregiver is linked" in mailer.text_of(message)
 
 
 def test_supervisor_not_told_when_dose_confirmed_or_skipped(client, db, company):

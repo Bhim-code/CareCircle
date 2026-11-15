@@ -16,13 +16,34 @@ logger = logging.getLogger("carecircle.mail")
 outbox: list[EmailMessage] = []
 
 
-def send_email(to: str, subject: str, body: str) -> bool:
+def send(to: str, email) -> bool:
+    """Send a designed email (app/services/emails.py)."""
+    return send_email(to, email.subject, email.text, email.html)
+
+
+def text_of(message: EmailMessage) -> str:
+    """The plain-text part of a sent email (for tests and logs)."""
+    part = message.get_body(preferencelist=("plain",))
+    return part.get_content() if part is not None else ""
+
+
+def html_of(message: EmailMessage) -> str:
+    """The designed (HTML) part of a sent email, or "" if it has none."""
+    part = message.get_body(preferencelist=("html",))
+    return part.get_content() if part is not None else ""
+
+
+def send_email(to: str, subject: str, body: str, html: str | None = None) -> bool:
+    """body is the plain text. With html, the email carries both and mail apps show the
+    designed one (app/services/emails.py); the text part is for apps that cannot."""
     settings = get_settings()
     message = EmailMessage()
     message["From"] = settings.smtp_from
     message["To"] = to
     message["Subject"] = subject
     message.set_content(body)
+    if html:
+        message.add_alternative(html, subtype="html")
 
     if not settings.smtp_host:
         outbox.append(message)

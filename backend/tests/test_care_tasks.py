@@ -274,9 +274,10 @@ def test_missed_task_alerts_caregiver_then_supervisor_once(client, db, team):
     assert mailer.outbox[-1]["To"] == "supervisor.sue@test.example"
     assert jobs.send_task_alerts(db, later + timedelta(minutes=5)) == 0
     message = mailer.outbox[0]
-    assert "09:00" in message.get_content()
+    assert "09:00" in mailer.text_of(message)
     # The task's name can be health information: it is never in the email.
-    assert "Insulin" not in message.get_content() and "Insulin" not in message["Subject"]
+    assert "Insulin" not in mailer.text_of(message) and "Insulin" not in message["Subject"]
+    assert "Insulin" not in mailer.html_of(message)
 
 
 def test_no_alert_when_done_or_skipped(client, db, team):
