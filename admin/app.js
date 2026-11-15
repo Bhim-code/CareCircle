@@ -219,6 +219,7 @@ function shell(current, content) {
     can('people.view') ? navLink('#/caregivers', 'Caregivers', current) : null,
     can('people.view') ? navLink('#/roles', 'Roles & permissions', current) : null,
     user && user.role === 'admin' ? navLink('#/companies', 'Companies', current) : null,
+    user && user.role === 'admin' ? navLink('#/branding', 'CareCircle logo', current) : null,
     user && user.role !== 'admin' && can('company.settings') ? navLink('#/company', 'Company settings', current) : null,
     can('audit.view') ? navLink('#/access-log', 'Access log', current) : null);
   const signOut = h('button', {
@@ -232,7 +233,7 @@ function shell(current, content) {
 
   return h('div', { class: 'min-h-screen md:grid md:grid-cols-[15rem_1fr]' },
     h('aside', { class: 'border-b border-rule bg-paper px-4 py-4 md:sticky md:top-0 md:h-screen md:border-b-0 md:border-r md:py-8' },
-      h('div', { class: 'flex items-center gap-2 px-3' }, brandMark(), h('span', { class: 'text-lg font-bold' }, 'CareCircle')),
+      h('div', { class: 'px-3' }, brandLogo()),
       s && s.company ? h('div', { class: 'mt-4 flex items-center gap-3 rounded-md border border-rule bg-white px-3 py-2' },
         s.companyLogo
           ? h('img', { src: photoSrc(s.companyLogo), alt: '', class: 'h-9 w-9 shrink-0 rounded object-contain' })
@@ -244,6 +245,72 @@ function shell(current, content) {
         h('p', { class: 'text-sm text-muted' }, user.role === 'admin' ? 'Administrator, all companies' : (s.roleName || 'Supervisor')),
         h('div', { class: 'mt-2' }, signOut)) : null),
     h('main', { id: 'main', tabindex: '-1', class: 'mx-auto w-full min-w-0 max-w-6xl px-4 py-8 md:px-10' }, content));
+}
+
+/** CareCircle's logo comes from the backend (GET /branding), so an admin can change it. */
+let branding = null;
+
+async function loadBranding() {
+  try {
+    const res = await fetch(`${API}/branding`);
+    if (!res.ok) return;
+    branding = await res.json();
+    const icon = document.querySelector('link[rel="icon"]');
+    if (icon && branding.mark.custom) { icon.href = photoSrc(branding.mark.uri); icon.type = 'image/png'; }
+  } catch { /* keep the built-in look */ }
+}
+
+function brandLogo() {
+  if (branding) {
+    return h('img', { src: photoSrc(branding.logo.uri), alt: branding.appName, class: 'h-7 w-auto max-w-[12rem] object-contain object-left' });
+  }
+  return h('div', { class: 'flex items-center gap-2' }, brandMark(), h('span', { class: 'text-lg font-bold' }, 'CareCircle'));
+}
+
+async function brandingPage(root) {
+  await loadBranding();
+  if (!branding) { root.replaceChildren(shell('#/branding', [pageTitle('CareCircle logo'), errorBox(new Error('Cannot load the logo.'))])); return; }
+  const card = (kind, title, help, previewClass) => {
+    const item = branding[kind];
+    const msg = h('p', { role: 'alert', class: 'min-h-[1.25rem] text-sm text-missed' });
+    const input = h('input', { type: 'file', id: `brand-${kind}`, accept: 'image/png,image/jpeg', class: 'sr-only' });
+    input.addEventListener('change', async () => {
+      const file = input.files[0];
+      msg.textContent = '';
+      if (!file) return;
+      if (!['image/png', 'image/jpeg'].includes(file.type)) { msg.textContent = 'Choose a PNG or JPEG image.'; return; }
+      if (file.size > 2 * 1024 * 1024) { msg.textContent = 'The image must be 2 MB or smaller.'; return; }
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch(`${API}/admin/branding/${kind}`, { method: 'POST', body: formData,
+        headers: { Authorization: `Bearer ${session.get().accessToken}` } });
+      if (res.ok) { toast(`${title} saved. The app and this panel show it from now on.`); render(); return; }
+      const body = await res.json().catch(() => null);
+      msg.textContent = (body && body.error && body.error.message) || 'The image could not be saved.';
+    });
+    return h('section', { class: 'rounded-lg border border-rule bg-white p-6', 'aria-labelledby': `brand-${kind}-title` },
+      h('h2', { id: `brand-${kind}-title`, class: 'text-xl font-bold' }, title),
+      h('p', { class: 'mt-1 text-sm text-muted' }, help),
+      h('div', { class: 'mt-4 grid h-36 place-items-center rounded-md border border-rule bg-paper p-4' },
+        h('img', { src: photoSrc(item.uri), alt: `${title}, ${item.custom ? 'uploaded' : 'built in'}`, class: previewClass })),
+      h('p', { class: 'mt-3 text-sm text-muted' }, item.custom ? `Uploaded ${fmtDate(item.updatedAt.slice(0, 10))}.` : 'The built-in CareCircle image.'),
+      h('div', { class: 'mt-4 flex flex-wrap items-center gap-3' },
+        h('label', { for: `brand-${kind}`, class: `${buttonClass} cursor-pointer` }, 'Upload new'), input,
+        item.custom ? h('button', { class: 'text-missed underline underline-offset-2', onclick: async () => {
+          try {
+            await api(`/admin/branding/${kind}`, { method: 'DELETE' });
+            toast(`${title}: back to the built-in image.`);
+            render();
+          } catch (err) { msg.textContent = err.message; }
+        } }, 'Use the built-in one') : null),
+      msg);
+  };
+  root.replaceChildren(shell('#/branding', [pageTitle('CareCircle logo'),
+    h('p', { class: 'mb-6 max-w-prose text-muted' },
+      'The app and this panel load the logo from the server, so a change shows everywhere without a new app release (phones pick it up the next time the app opens). PNG or JPEG, up to 2 MB; a transparent background works best. Companies set their own logo in their settings.'),
+    h('div', { class: 'grid gap-6 lg:grid-cols-2' },
+      card('logo', 'Logo with name', 'Wide: the symbol and the name. Shown on sign-in screens and at the top of the menu.', 'max-h-20 max-w-full object-contain'),
+      card('mark', 'Symbol', 'Square: the symbol alone. Used where space is small, such as the browser tab.', 'max-h-24 max-w-24 object-contain'))]));
 }
 
 function brandMark() {
@@ -359,7 +426,7 @@ function signInPage(notice) {
 
   return h('main', { id: 'main', class: 'grid min-h-screen place-items-center px-4' },
     h('div', { class: 'w-full max-w-sm' },
-      h('div', { class: 'flex items-center gap-2' }, brandMark(), h('span', { class: 'text-lg font-bold' }, 'CareCircle')),
+      brandLogo(),
       h('h1', { class: 'mt-8 text-3xl font-bold tracking-tight' }, 'Sign in to the admin panel'),
       h('p', { class: 'mt-2 text-muted' }, 'For supervisors and administrators. Every patient record you open is recorded in the access log.'),
       notice ? h('p', { role: 'status', class: 'mt-6 rounded-md bg-sage-soft px-4 py-3 text-sage-dark' }, notice) : null,
@@ -1482,6 +1549,7 @@ function go(hash, notice) {
 
 async function render() {
   const root = document.getElementById('app');
+  if (!branding) await loadBranding();
   const path = (location.hash.slice(1) || '/overview').split('?')[0];
   const signedIn = Boolean(session.get());
 
@@ -1519,6 +1587,7 @@ async function render() {
     else if (path === '/today') await todayPage(root);
     else if (path === '/companies') await companiesPage(root);
     else if (path === '/company') await companySettingsPage(root);
+    else if (path === '/branding') await brandingPage(root);
     else if (caregiver) await caregiverPage(root, caregiver[1]);
     else if (path === '/access-log') await accessLogPage(root);
     else if (patient) await patientPage(root, patient[1], patient[2] || 'records');

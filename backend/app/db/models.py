@@ -69,6 +69,23 @@ def _user_fk(nullable: bool = False, ondelete: str = "CASCADE") -> Mapped:
                          nullable=nullable)
 
 
+# --- CareCircle's own logo -----------------------------------------------------
+
+class BrandImage(Base):
+    """CareCircle's logo, changeable by an admin without a new app release.
+    kind "logo" = the wide logo with the name; "mark" = the square symbol alone.
+    No row = the built-in image in app/static/."""
+    __tablename__ = "brand_images"
+    __table_args__ = (CheckConstraint("kind IN ('logo', 'mark')", name="brand_images_kind_valid"),)
+
+    kind: Mapped[str] = mapped_column(String(10), primary_key=True)
+    image_key: Mapped[str] = mapped_column(String(100), nullable=False)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL", name="brand_images_updated_by_fkey"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False,
+                                                 server_default=func.now())
+
+
 # --- Companies ---------------------------------------------------------------
 
 class Organization(Base):

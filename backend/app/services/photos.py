@@ -162,7 +162,7 @@ def logo_dir() -> Path:
     return path
 
 
-def clean_logo(data: bytes) -> bytes:
+def clean_logo(data: bytes, max_side: int = LOGO_MAX_SIDE) -> bytes:
     """A PNG version of an uploaded JPEG or PNG logo. ValueError if it is not one."""
     import io
 
@@ -176,7 +176,7 @@ def clean_logo(data: bytes) -> bytes:
                 raise ValueError("size")
             image.load()
             image = image.convert("RGBA")
-            image.thumbnail((LOGO_MAX_SIDE, LOGO_MAX_SIDE))
+            image.thumbnail((max_side, max_side))
             out = io.BytesIO()
             image.save(out, format="PNG", optimize=True)
             return out.getvalue()

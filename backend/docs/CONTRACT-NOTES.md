@@ -22,6 +22,13 @@ http://localhost:8000/docs.
   such as `["entries.write.incident", "entries.write.medication"]`. Use it to decide which
   record kinds to offer, instead of the fixed table in the contract. The fixed table is
   now only the default.
+- **CareCircle's own logo comes from the server**, so an admin can change it without a new app
+  release. `GET /branding` (no sign-in, call it when the app starts) returns
+  `{ appName, logo: { uri, custom, updatedAt }, mark: { uri, custom, updatedAt } }`: `logo` is the
+  wide image with the name (sign-in screen, headers), `mark` the square symbol alone. Both are
+  PNGs. The `uri` changes whenever the image changes, so the app can keep a copy until it does;
+  keep the built-in image in the app as the fallback when offline. (The phone's home-screen icon
+  itself cannot change without a new build.)
 - `GET /me` also returns `company`: `{ id, name, logoUri }` for people in a company (or family
   group), `null` otherwise. `logoUri` is a signed PNG link (at most 512 x 512, works for 15
   minutes; call `/me` again for a fresh one) or `null` when the company has no logo. Show it

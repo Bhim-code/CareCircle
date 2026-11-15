@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import (
     admin,
+    branding,
     auth,
     care_links,
     entries,
@@ -69,7 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     for router in (health.router, auth.router, me.router, care_links.router, medicines.router,
                    health_records.router, entries.router, entries.files_router, admin.router,
                    people.router, people.files_router, health_records.files_router,
-                   tasks.router, tasks.admin_router, medicines.admin_router):
+                   tasks.router, tasks.admin_router, medicines.admin_router, branding.router):
         app.include_router(router)
     return app
 
