@@ -247,8 +247,12 @@ function shell(current, content) {
 }
 
 function brandMark() {
-  const box = svg('svg', { width: 22, height: 22, viewBox: '0 0 22 22', 'aria-hidden': 'true' });
-  box.append(svg('circle', { cx: 11, cy: 11, r: 8, fill: 'none', stroke: '#2E6A5C', 'stroke-width': 4 }));
+  // Two linked rings: the dark one passes over the light one at the top.
+  const box = svg('svg', { width: 31, height: 22, viewBox: '4 12 56 40', 'aria-hidden': 'true' });
+  const ring = (cx, color, extra = {}) => svg('circle', { cx, cy: 32, r: 15, fill: 'none', stroke: color, 'stroke-width': 6.5, ...extra });
+  const clip = svg('clipPath', { id: 'brand-top' });
+  clip.append(svg('rect', { x: 26, y: 0, width: 40, height: 26 }));
+  box.append(ring(24, '#2E6A5C'), ring(40, '#7FB5A6'), clip, ring(24, '#2E6A5C', { 'clip-path': 'url(#brand-top)' }));
   return box;
 }
 
