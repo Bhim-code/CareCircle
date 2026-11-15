@@ -1,5 +1,7 @@
 import { env, isApiConfigured, isSupabaseConfigured } from './config/env';
 import { Platform } from 'react-native';
+import type { IBrandingService } from './domain/services/IBrandingService';
+import type { IBrandingStore } from './domain/services/IBrandingStore';
 import type { IAlarmScheduler } from './domain/services/IAlarmScheduler';
 import type { IAuthService } from './domain/services/IAuthService';
 import type { ICareLinkService } from './domain/services/ICareLinkService';
@@ -39,6 +41,8 @@ import { ExpoPushTokenSource } from './infrastructure/notifications/ExpoPushToke
 import { AsyncPushTokenStore } from './infrastructure/storage/AsyncPushTokenStore';
 import { HttpPushTokenService } from './infrastructure/http/HttpPushTokenService';
 import { registerPush, unregisterPush, type PushStatus } from './application/pushRegistration';
+import { AsyncBrandingStore } from './infrastructure/storage/AsyncBrandingStore';
+import { HttpBrandingService } from './infrastructure/http/HttpBrandingService';
 import { AsyncPreferencesStore } from './infrastructure/storage/AsyncPreferencesStore';
 import { ApiClient } from './infrastructure/http/ApiClient';
 import { HttpAuthService } from './infrastructure/http/HttpAuthService';
@@ -124,6 +128,23 @@ export function createContainer(): Container {
     beforeSignOut: (userId) => createPushRegistry()?.unregister(userId) ?? Promise.resolve(),
   };
 }
+
+/**
+ * Where the app asks for the current CareCircle logo (GET /branding, no sign-in). Null in demo
+ * mode or with no backend address, where the logo built into the app is used.
+ */
+export function createBrandingService(): IBrandingService | null {
+  if (shouldUseDemo() || !isApiConfigured) return null;
+  return new HttpBrandingService(createApiClient(), BRANDING_TIMEOUT_MS);
+}
+
+/** Keeps the last logo address on the phone, so the next start can show it with no network. */
+export function createBrandingStore(): IBrandingStore {
+  return new AsyncBrandingStore();
+}
+
+/** The logo is not worth a long wait: the app shows the saved or built-in logo meanwhile. */
+const BRANDING_TIMEOUT_MS = 8_000;
 
 /**
  * Per-person settings (larger text, notification choices) are kept on the device.
