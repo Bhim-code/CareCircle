@@ -1,13 +1,18 @@
 /** Rebuild the CSS after changing classes in index.html or app.js:  npm run build:css */
+// Colours are CSS variables (src/styles.css), so dark mode swaps them in one place.
+// "white" is the card surface: white in light mode, dark slate in dark mode.
+const v = (name) => `rgb(var(--c-${name}) / <alpha-value>)`;
 module.exports = {
   content: ['./index.html', './app.js'],
+  darkMode: 'class',
   theme: {
     extend: {
       fontFamily: { sans: ['"Atkinson Hyperlegible"', 'system-ui', 'sans-serif'] },
       colors: {
-        paper: '#F6F7F9', ink: '#1C2433', muted: '#5A6377', rule: '#E1E4EA',
-        sage: { DEFAULT: '#2E6A5C', dark: '#22524A', soft: '#E6F0ED' },
-        taken: '#2F7D4F', due: '#9A5A00', missed: '#B0242D', upcoming: '#56637D',
+        white: v('surface'),
+        paper: v('paper'), ink: v('ink'), muted: v('muted'), rule: v('rule'),
+        sage: { DEFAULT: v('sage'), dark: v('sage-dark'), soft: v('sage-soft') },
+        taken: v('taken'), due: v('due'), missed: v('missed'), upcoming: v('upcoming'),
       },
     },
   },

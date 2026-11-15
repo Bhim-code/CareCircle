@@ -32,7 +32,7 @@ from app.db.models import (
     UserPreferences,
 )
 from app.jobs import notify
-from app.services import photos
+from app.services import notifications, photos
 from app.services.reminders import generate_upcoming
 from app.services import care_tasks as ct
 
@@ -168,6 +168,10 @@ def _alert_supervisors_of_missed_doses(db: Session, now: datetime) -> int:
         message = (f"{patient_name} has not confirmed the dose scheduled for {local} "
                    f"({patient_tz} time). {why} Please make sure someone checks on them.")
         for sup_id, sup_email, sup_name, wants_email, wants_call in supervisors_by_company[company_id]:
+            # Always on the admin panel's bell as well, whatever their email and call choices.
+            if _claim(db, reminder_id, sup_id, "panel"):
+                notifications.missed_dose_for_supervisor(db, sup_id, patient_id, patient_name, message)
+                db.commit()
             channels = [c for c, on in (("email", True if wants_email is None else wants_email),
                                         ("call", bool(wants_call))) if on]
             for channel in channels:

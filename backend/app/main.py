@@ -1,6 +1,8 @@
 """CareCircle API. Start with:  uvicorn app.main:app --reload"""
 
+import asyncio
 import logging
+from contextlib import asynccontextmanager
 
 import email_validator
 
@@ -25,6 +27,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import install_error_handlers
 from app.core.https import HttpsOnlyMiddleware, SecurityHeadersMiddleware
 from app.core.rate_limit import RateLimiter
+from app.services import live
 
 
 def allow_demo_email_domain(settings: Settings) -> None:
@@ -43,7 +46,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     logging.basicConfig(level=settings.log_level)
 
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        # Live notifications (services/live.py): one LISTEN connection per API process.
+        listener = None
+        if settings.live_notifications:
+            listener = live.Listener(app.state.hub, asyncio.get_running_loop(), settings.database_url)
+            listener.start()
+            app.state.listener = listener
+        try:
+            yield
+        finally:
+            if listener is not None:
+                listener.stop()
+
     app = FastAPI(
+        lifespan=lifespan,
         title="CareCircle API",
         version="0.1.0",
         description="Backend for the CareCircle app and admin panel. See api-contract.md.",
@@ -52,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if settings.show_docs else None,
     )
     app.state.rate_limiter = RateLimiter()
+    app.state.hub = live.Hub()
     allow_demo_email_domain(settings)
 
     app.add_middleware(SecurityHeadersMiddleware)

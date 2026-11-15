@@ -3,22 +3,27 @@
 GET /notifications           newest first (at most 50), with how many are unread
 POST /notifications/{id}/read
 POST /notifications/read-all
+WS   /notifications/live      rings as soon as a new notification is saved (see services/live.py)
 """
 
+import asyncio
+import contextlib
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Response, WebSocket, WebSocketDisconnect
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.api.deps import CurrentUser, current_user
+from app.api.deps import CurrentUser, _session_is_live, current_user, user_from_token
 from app.core.errors import ApiError
 from app.core.security import utcnow
 from app.db.models import Notification, User
-from app.db.session import get_db
+from app.db.session import _session_factory, get_db
 from app.schemas.base import CamelModel
 from app.schemas.common import UtcDateTime
+from app.services import live as live_updates
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -60,6 +65,7 @@ def list_notifications(me: CurrentUser = Depends(current_user), db: Session = De
 def read_all(me: CurrentUser = Depends(current_user), db: Session = Depends(get_db)) -> Response:
     db.execute(update(Notification).where(Notification.user_id == me.id, Notification.read_at.is_(None))
                .values(read_at=utcnow()))
+    live_updates.person_changed(db, me.id)  # other open tabs update their bell
     db.commit()
     return Response(status_code=204)
 
@@ -74,3 +80,76 @@ def read_one(notification_id: uuid.UUID, me: CurrentUser = Depends(current_user)
         note.read_at = utcnow()
         db.commit()
     return Response(status_code=204)
+
+
+# --- live -----------------------------------------------------------------------
+
+# A browser cannot put an Authorization header on a WebSocket, and a token in the URL would
+# end up in server logs, so the page sends its access token as the first message.
+SIGN_IN_WITHIN_SECONDS = 10
+# How often the server says "still here", and checks the person is still signed in.
+PING_SECONDS = 25
+NOT_SIGNED_IN = 4401  # close code: sign in again (like HTTP 401)
+TOO_MANY = 4429
+
+
+def _signed_in(token: str) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID | None, str] | None:
+    with _session_factory()() as db:
+        me = user_from_token(db, token)
+        return (me.id, me.session_family, me.user.organization_id, me.role) if me else None
+
+
+def _still_signed_in(user_id: uuid.UUID, family: uuid.UUID) -> bool:
+    """The access token was checked when the socket opened; it expires within minutes while
+    the socket stays open, so afterwards check the sign-in itself: not signed out, account on."""
+    with _session_factory()() as db:
+        user = db.get(User, user_id)
+        return bool(user and user.is_active and _session_is_live(db, family, utcnow()))
+
+
+@router.websocket("/live")
+async def live(websocket: WebSocket) -> None:
+    await websocket.accept()
+    try:
+        first = await asyncio.wait_for(websocket.receive_json(), SIGN_IN_WITHIN_SECONDS)
+        token = first.get("token") if isinstance(first, dict) else None
+    except (asyncio.TimeoutError, ValueError, WebSocketDisconnect):
+        token = None
+    who = await run_in_threadpool(_signed_in, token) if isinstance(token, str) else None
+    if who is None:
+        await websocket.close(code=NOT_SIGNED_IN)
+        return
+    user_id, family, company_id, role = who
+    hub = websocket.app.state.hub
+    # Admins see every company's pages; everyone else only their own company's.
+    feed = hub.join(user_id, company_id, sees_all=role == "admin")
+    if feed is None:
+        await websocket.close(code=TOO_MANY)
+        return
+    receiving = asyncio.ensure_future(websocket.receive_text())
+    try:
+        await websocket.send_json({"type": "ready"})
+        while True:
+            waiting = asyncio.ensure_future(feed.ready.wait())
+            done, _ = await asyncio.wait({receiving, waiting}, timeout=PING_SECONDS,
+                                         return_when=asyncio.FIRST_COMPLETED)
+            if receiving in done:
+                waiting.cancel()
+                receiving.result()  # raises WebSocketDisconnect when the page closed
+                receiving = asyncio.ensure_future(websocket.receive_text())  # ignore what it said
+                continue
+            if waiting in done:
+                await websocket.send_json({"type": "changed", "topics": feed.take()})
+                continue
+            waiting.cancel()
+            if not await run_in_threadpool(_still_signed_in, user_id, family):
+                await websocket.close(code=NOT_SIGNED_IN)
+                return
+            await websocket.send_json({"type": "ping"})
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    finally:
+        receiving.cancel()
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await receiving
+        hub.leave(feed)

@@ -1,7 +1,8 @@
 """Numbers for the admin overview and patient pages, always counted from the database."""
 
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, case, func, select
 from sqlalchemy.orm import Session
@@ -99,3 +100,28 @@ def adherence(db: Session, days: int = 7, patient_id: uuid.UUID | None = None,
     query = _in_company(query, organization_id)
     total, taken = db.execute(query).one()
     return round((taken or 0) / total, 3) if total else None
+
+
+def adherence_by_day(db: Session, tz: ZoneInfo, days: int = 14,
+                     organization_id: uuid.UUID | None = None) -> list[dict]:
+    """The same share as adherence(), one value per calendar day in the viewer's time zone,
+    oldest first, today last. Only doses whose window has closed count; a day without any
+    has rate None (a gap in the trend, not a zero)."""
+    now = utcnow()
+    today = now.astimezone(tz).date()
+    first = today - timedelta(days=days - 1)
+    start = datetime.combine(first, datetime.min.time(), tzinfo=tz)
+    local_day = func.date(func.timezone(tz.key, Reminder.scheduled_at))
+    query = (select(local_day, func.count(),
+                    func.sum(case((Reminder.acknowledged_at.is_not(None), 1), else_=0)))
+             .where(Reminder.scheduled_at >= start, _missed_at() <= now)
+             .group_by(local_day))
+    query = _in_company(query, organization_id)
+    found = {day: (total, taken or 0) for day, total, taken in db.execute(query).all()}
+    out = []
+    for i in range(days):
+        day: date = first + timedelta(days=i)
+        total, taken = found.get(day, (0, 0))
+        out.append({"day": day, "due": total, "taken": taken,
+                    "rate": round(taken / total, 3) if total else None})
+    return out

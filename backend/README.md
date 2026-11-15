@@ -115,7 +115,8 @@ The full list with request and response shapes is at http://localhost:8000/docs.
 | Area | Endpoints |
 |---|---|
 | Sign-in | `POST /auth/sign-up`, `/auth/sign-in`, `/auth/refresh`, `/auth/sign-out`, `/auth/password-reset`, `/auth/password-reset/confirm` |
-| Notifications | `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all` (permission changes, for the person and their supervisors) |
+| Notifications | `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all` (permission changes, for the person and their supervisors; missed doses, for the company's supervisors) |
+| Live updates | `WS /notifications/live`: send `{"token": "<access token>"}` first; the server answers `{"type": "ready"}`, then `{"type": "changed", "topics": [...]}` the moment something is saved (`notification`, `doses`, `tasks`, `records`, `people`, `roles`, `company`; announced automatically for every saved row, see `app/services/live.py`; the access log and sign-ins are not announced), and `{"type": "ping"}` every 25 seconds. Close code 4401 = sign in again (refresh the token and reconnect), 4429 = too many open tabs. Built on PostgreSQL LISTEN/NOTIFY, so it also hears the jobs program; no extra service. Turn off with `LIVE_NOTIFICATIONS=false`. |
 | Me | `GET/PATCH /me`, `GET/PUT /me/preferences` (incl. alarm sound, vibration, snooze), `PUT/DELETE /me/push-token`, `GET /me/access-log` |
 | Care links | `POST /care-links/invitations`, `GET /care-links`, `POST /care-links/invitations/{id}/accept`, `DELETE /care-links/{id}` |
 | Medicines | `GET/POST /medicines`, `PATCH/DELETE /medicines/{id}` (care team only; patients view); admin: `GET/POST /admin/patients/{id}/medicines`, `PATCH/DELETE /admin/medicines/{id}`; `GET /reminders?day=` (patients; caregivers for linked patients), `POST /reminders/{id}/acknowledge`, `POST /reminders/{id}/skip` |

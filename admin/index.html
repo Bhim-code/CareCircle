@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>CareCircle Admin</title>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' http://localhost:8000 http://127.0.0.1:8000 https:; img-src 'self' data: blob: http://localhost:8000 http://127.0.0.1:8000 https:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' http://localhost:8000 http://127.0.0.1:8000 ws://localhost:8000 ws://127.0.0.1:8000 https: wss:; img-src 'self' data: blob: http://localhost:8000 http://127.0.0.1:8000 https:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <script src="assets/theme.js"></script>
   <link rel="stylesheet" href="assets/app.css">
   <script src="config.js"></script>
 </head>
@@ -17,7 +18,7 @@
        class="fixed bottom-4 left-1/2 z-50 hidden w-max max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-lg bg-ink px-4 py-3 text-sm text-white shadow-lg"></div>
   <div id="notice-pop" class="fixed inset-x-2 top-[4.5rem] z-40 hidden sm:inset-x-auto sm:right-6 sm:w-[24rem]"></div>
   <div id="bell-panel" class="fixed inset-x-2 top-[4.5rem] z-50 hidden sm:inset-x-auto sm:right-6 sm:w-[26rem]"></div>
-  <dialog id="confirm" class="w-[min(28rem,calc(100%-2rem))] rounded-lg p-0 text-ink">
+  <dialog id="confirm" class="w-[min(28rem,calc(100%-2rem))] rounded-lg bg-white p-0 text-ink">
     <form method="dialog" class="p-6">
       <h2 id="confirm-title" class="text-lg font-bold"></h2>
       <p id="confirm-body" class="mt-2 text-muted"></p>

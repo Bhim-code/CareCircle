@@ -55,6 +55,14 @@ class CompanySettingsIn(CamelModel):
     missed_dose_escalate_after_minutes: Annotated[int, Field(ge=0, le=240)] | None = None
 
 
+class DayAdherence(CamelModel):
+    day: date
+    # Doses whose confirmation window closed that day, and how many of those were confirmed.
+    due: int
+    taken: int
+    rate: float | None
+
+
 class OverviewOut(CamelModel):
     # The company these numbers cover (a supervisor's own); null = every company (admin).
     company: CompanyRef | None
@@ -64,6 +72,8 @@ class OverviewOut(CamelModel):
     reminders_today: RemindersToday
     # Share of doses confirmed out of those that were due, last 7 days. Null if none were due.
     adherence_last_7_days: float | None
+    # One point per day for the last 14 days in the requested time zone, today last.
+    adherence_trend: list[DayAdherence]
     entries_last_7_days: int
 
 

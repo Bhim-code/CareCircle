@@ -45,25 +45,32 @@ def _session_is_live(db: Session, family: uuid.UUID, now: datetime) -> bool:
     ))) or False
 
 
+def user_from_token(db: Session, token: str) -> CurrentUser | None:
+    """The signed-in person an access token belongs to, or None if it is not valid now
+    (bad or expired token, account switched off, or that session signed out)."""
+    claims = decode_access_token(token.strip()) if token else None
+    if claims is None:
+        return None
+    try:
+        user_id = uuid.UUID(claims["sub"])
+        family = uuid.UUID(claims["sid"])
+    except ValueError:
+        return None
+    user = db.get(User, user_id)
+    if user is None or not user.is_active or not _session_is_live(db, family, utcnow()):
+        return None
+    return CurrentUser(user, family)
+
+
 def current_user(request: Request, db: Session = Depends(get_db)) -> CurrentUser:
     header = request.headers.get("authorization", "")
     scheme, _, token = header.partition(" ")
     if scheme.lower() != "bearer" or not token:
         raise ApiError(401, headers=_UNAUTHENTICATED)
-
-    claims = decode_access_token(token.strip())
-    if claims is None:
+    me = user_from_token(db, token)
+    if me is None:
         raise ApiError(401, headers=_UNAUTHENTICATED)
-    try:
-        user_id = uuid.UUID(claims["sub"])
-        family = uuid.UUID(claims["sid"])
-    except ValueError:
-        raise ApiError(401, headers=_UNAUTHENTICATED) from None
-
-    user = db.get(User, user_id)
-    if user is None or not user.is_active or not _session_is_live(db, family, utcnow()):
-        raise ApiError(401, headers=_UNAUTHENTICATED)
-    return CurrentUser(user, family)
+    return me
 
 
 def require_roles(*roles: str) -> Callable[..., CurrentUser]:

@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     public_base_url: str = ""
 
     # --- Email and notifications (background jobs) ---------------------------
+    # The admin panel's bell rings at once over a WebSocket (services/live.py). Off = it
+    # still finds new notifications every 30 seconds.
+    live_notifications: bool = True
     smtp_host: str = ""  # empty = emails are written to the log instead of sent
     smtp_port: int = 587
     smtp_username: str = ""
