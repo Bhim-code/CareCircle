@@ -89,6 +89,7 @@ class CaregiverDetailOut(CamelModel):
 class AdminMedicineOut(CamelModel):
     id: uuid.UUID
     name: str
+    dosage: str | None = None
     times: list[str]
     start_date: date
     end_date: date | None

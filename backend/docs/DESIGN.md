@@ -144,14 +144,15 @@ How this is enforced:
 
 ## 5. Testing
 
-`pytest` runs 218 automated tests against a real PostgreSQL database built from the
+`pytest` runs 226 automated tests against a real PostgreSQL database built from the
 migrations (about 20 seconds). Each test starts with empty tables.
 
 | File | What it proves |
 |---|---|
 | `test_auth.py` (22) | Sign-up cannot create staff; same error for bad password or unknown email; forged tokens refused; refresh rotation and theft detection; sign-out and deactivation work at once; password reset; rate limits; HTTPS enforcement |
 | `test_entries.py` (28) | Two patients and two caregivers: nobody reads or edits anyone else's records (404 by id, too); role/kind table; server-set fields; history kept; ending a link removes access; photo type, size, ownership, expiry and forged links |
-| `test_medicines_reminders.py` (13) | Own reminders only; the patient's local day; daylight saving; idempotent generation; "I took it" only by the owner and never by the server |
+| `test_medicines_care_team.py` (8) | Supervisors add, change the dosage of and stop medicines in their own company only; patients cannot (403); caregivers only for linked patients, `patientId` with two; dosage on reminders; logged; supervisors can take the permission away |
+| `test_medicines_reminders.py` (15) | Own reminders only; the patient's local day; daylight saving; idempotent generation; "I took it" only by the owner and never by the server |
 | `test_admin.py` (9) | Patients and caregivers refused (and logged); supervisor cannot change patients or settings; every view and export logged; CSV injection safe; patients see who viewed them |
 | `test_care_tasks.py` (22) | Status rules over a day (upcoming, due, done, late, skipped, missed) in the client's time zone; tasks added after their time start the next day; weekdays, dates, removal; rescheduling keeps history; done once, undo by the same person, skip needs a reason, no future days; strangers and other companies refused; extra work; permissions; the Today table; caregiver-then-supervisor alerts once, with no task name in the email; caregivers plan only with the tasks.plan permission, only for linked clients, edit only tasks they added, and never remove tasks (supervisors only) |
 | `test_documents.py` (24) | Patient and linked caregiver upload real PDFs, JPEG, PNG and iPhone HEIC (converted to JPEG); GPS and camera data removed; fake, broken, oversized, scripted and attachment-carrying files refused; strangers cannot upload, list or open (404, forged and expired links fail); ending a link ends access; permissions switch uploading and viewing off; delete rules; storage cannot escape its folder; a missing file gets a plain "Choose a file to upload." |

@@ -120,7 +120,7 @@ def seed() -> None:
         ana = _user(db, "Ana Patient", "patient", password_hash, harbour)
         bob = _user(db, "Bob Fisher", "patient", password_hash, harbour)
         sam = _user(db, "Sam Caregiver", "caregiver", password_hash, harbour)
-        _user(db, "Sue Supervisor", "supervisor", password_hash, harbour)
+        sue = _user(db, "Sue Supervisor", "supervisor", password_hash, harbour)
         _user(db, "Al Admin", "admin", password_hash)
         # Two people who signed up in the app and wait for Sue to assign a role.
         for name, asked in (("Pat Newman", "patient"), ("Carl Brooks", "caregiver")):
@@ -131,11 +131,14 @@ def seed() -> None:
                         status="active", accepted_at=now - timedelta(days=20)))
 
         long_ago = now - timedelta(days=30)
-        plans = [(ana, "Metformin", ["08:00", "20:00"]), (ana, "Lisinopril", ["09:00"]),
-                 (bob, "Atorvastatin", ["21:00"])]
-        for patient, name, times in plans:
-            medicine = Medicine(patient_id=patient.id, name=name, times=times,
-                                start_date=today - timedelta(days=14), created_at=long_ago)
+        # Added by the care team: Sam for Ana (his linked patient), Sue for Bob.
+        plans = [(ana, "Metformin", "500 mg, 1 tablet with food", ["08:00", "20:00"], sam),
+                 (ana, "Lisinopril", "10 mg, 1 tablet", ["09:00"], sam),
+                 (bob, "Atorvastatin", "20 mg, 1 tablet at night", ["21:00"], sue)]
+        for patient, name, dosage, times, added_by in plans:
+            medicine = Medicine(patient_id=patient.id, name=name, dosage=dosage, times=times,
+                                start_date=today - timedelta(days=14), created_at=long_ago,
+                                added_by=added_by.id)
             db.add(medicine)
             db.flush()
             for days_back in range(14, -2, -1):
@@ -169,7 +172,6 @@ def seed() -> None:
                    "application/pdf")
 
         # Care plans, with a week of history (mostly done, one skipped, one missed).
-        sue = db.scalar(select(User).where(User.email == f"sue@{DOMAIN}"))
         plan = [(ana, "Morning check-in", time(9, 0), [1, 2, 3, 4, 5, 6, 7], "Ask about sleep, pain and appetite."),
                 (ana, "Evening medication check", time(20, 0), [1, 2, 3, 4, 5, 6, 7],
                  "Check the evening Metformin was taken; note any side effects."),
