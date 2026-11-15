@@ -39,6 +39,17 @@ def _next(socket, timeout=5.0):
     raise AssertionError("nothing arrived")
 
 
+def _topics_until(socket, wanted, limit=5):
+    """Every topic announced until `wanted` arrives. One save can announce several topics,
+    and they may come in one message or a few, depending on timing."""
+    seen: set[str] = set()
+    for _ in range(limit):
+        seen.update(_next(socket)["topics"])
+        if wanted in seen:
+            return seen
+    raise AssertionError(f"{wanted!r} did not arrive; got {sorted(seen)}")
+
+
 def test_a_socket_without_a_valid_token_is_closed(live_client):
     with live_client.websocket_connect("/notifications/live") as socket:
         socket.send_json({"token": "not-a-token"})
@@ -56,7 +67,7 @@ def test_permission_change_rings_the_persons_bell_at_once(live_client, db):
         r = live_client.put(f"/admin/users/{sam.id}/permissions",
                             json={"permissions": ["tasks.plan"]}, headers=sup.auth)
         assert r.status_code == 200, r.text
-        assert "notification" in _next(socket)["topics"]
+        assert "notification" in _topics_until(socket, "notification")
     finally:
         ws.__exit__(None, None, None)
 
@@ -78,8 +89,8 @@ def test_a_confirmed_dose_refreshes_the_companys_pages_not_others(live_client, d
     sockets = [_open(live_client, p) for p in (sup, other, adm)]
     try:
         assert live_client.post(f"/reminders/{reminder.id}/acknowledge", headers=ana.auth).status_code == 204
-        assert _next(sockets[0][1]) == {"type": "changed", "topics": ["doses"]}  # her company
-        assert _next(sockets[2][1]) == {"type": "changed", "topics": ["doses"]}  # admins see all
+        assert "doses" in _topics_until(sockets[0][1], "doses")  # her company
+        assert "doses" in _topics_until(sockets[2][1], "doses")  # admins see all
         # Another company heard nothing.
         feeds = live_client.app.state.hub._feeds
         assert [f.pending for f in feeds if str(f.user_id) == other.id] == [set()]
@@ -102,7 +113,7 @@ def test_missed_dose_goes_on_supervisors_bell_once_and_rings_it(live_client, db)
     ws, socket = _open(live_client, sup)
     try:
         jobs.send_missed_dose_alerts(db)
-        assert set(_next(socket)["topics"]) & {"notification", "doses"}
+        assert "notification" in _topics_until(socket, "notification")
         jobs.send_missed_dose_alerts(db)  # a second run adds nothing
     finally:
         ws.__exit__(None, None, None)
@@ -182,10 +193,10 @@ def test_saved_changes_are_announced_automatically_and_looking_is_not(live_clien
         # A caregiver writes a record in the app: the patient's Records page refreshes.
         assert live_client.post("/entries", json={**entry("behavioural"), "patientId": ana.id},
                                 headers=sam.auth).status_code == 201
-        assert "records" in _next(socket)["topics"]
+        assert "records" in _topics_until(socket, "records")
         # A supervisor switches a caregiver off: People refreshes.
         assert live_client.delete(f"/admin/users/{sam.id}", headers=sup.auth).status_code == 204
-        assert "people" in _next(socket)["topics"]
+        assert "people" in _topics_until(socket, "people")
     finally:
         ws.__exit__(None, None, None)
 
@@ -201,9 +212,9 @@ def test_role_changes_reach_every_company_and_read_all_reaches_other_tabs(live_c
         r = live_client.patch(f"/admin/roles/{caregiver_role['id']}",
                               json={"permissions": caregiver_role["permissions"] + ["tasks.plan"]}, headers=adm.auth)
         assert r.status_code == 200, r.text
-        assert "roles" in _next(a[1])["topics"] and "roles" in _next(b[1])["topics"]
+        assert "roles" in _topics_until(a[1], "roles") and "roles" in _topics_until(b[1], "roles")
         assert live_client.post("/notifications/read-all", headers=sue.auth).status_code == 204
-        assert _next(a[1])["topics"] == ["notification"]
+        assert "notification" in _topics_until(a[1], "notification")
     finally:
         for ws, _ in (a, b):
             ws.__exit__(None, None, None)
