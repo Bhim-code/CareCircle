@@ -201,6 +201,43 @@ describe('HttpAuthService current user and sign-out', () => {
     assert.deepEqual(user, { id: 'u-1', email: 'ana@example.org', name: 'Ana', role: 'patient' });
   });
 
+  it('reads the company and its logo from /me, and makes a relative logo link absolute', async () => {
+    const { service } = await setup((s) =>
+      s.path === '/auth/sign-in'
+        ? json(200, sessionFor('patient'))
+        : json(200, { ...sessionFor('patient').user, permissions: ['tasks.view'], company: { id: 'c-1', name: ' Harbour Home Care ', logoUri: '/files/logos/c-1?sig=x' } }),
+    );
+    const user = await service.signIn('ana@demo.carecircle.test', 'demo1234');
+    assert.deepEqual(user.company, { id: 'c-1', name: 'Harbour Home Care', logoUri: `${BASE}/files/logos/c-1?sig=x` });
+  });
+
+  it('keeps a full logo link as it is, and a null logo as null', async () => {
+    const { service } = await setup((s) =>
+      s.path === '/auth/sign-in'
+        ? json(200, sessionFor('patient'))
+        : json(200, { ...sessionFor('patient').user, permissions: [], company: { id: 'c-1', name: 'Harbour', logoUri: null } }),
+    );
+    const user = await service.signIn('ana@demo.carecircle.test', 'demo1234');
+    assert.equal(user.company?.logoUri, null);
+    const { service: other } = await setup((s) =>
+      s.path === '/auth/sign-in'
+        ? json(200, sessionFor('patient'))
+        : json(200, { ...sessionFor('patient').user, permissions: [], company: { id: 'c-1', name: 'Harbour', logoUri: 'https://files.test/logo.png?sig=1' } }),
+    );
+    assert.equal((await other.signIn('ana@demo.carecircle.test', 'demo1234')).company?.logoUri, 'https://files.test/logo.png?sig=1');
+  });
+
+  it('has no company when /me sends null, or something unreadable', async () => {
+    for (const company of [null, 'x', { id: 5, name: 'No' }, { id: 'c', name: '  ' }]) {
+      const { service } = await setup((s) =>
+        s.path === '/auth/sign-in' ? json(200, sessionFor('patient')) : json(200, { ...sessionFor('patient').user, permissions: [], company }),
+      );
+      const user = await service.signIn('ana@demo.carecircle.test', 'demo1234');
+      assert.equal(user.company, undefined);
+      assert.equal(user.role, 'patient');
+    }
+  });
+
   it('keeps the role name a supervisor chose, from /me', async () => {
     const first = setup((s) =>
       s.path === '/auth/sign-in'

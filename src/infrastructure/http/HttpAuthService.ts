@@ -1,4 +1,4 @@
-import type { AuthUser } from '../../domain/entities/AuthUser';
+import type { AuthUser, UserCompany } from '../../domain/entities/AuthUser';
 import { isRole } from '../../domain/entities/Role';
 import { AuthError } from '../../domain/errors/AuthError';
 import type {
@@ -21,6 +21,7 @@ interface UserDto {
   role?: unknown;
   permissions?: unknown;
   roleName?: unknown;
+  company?: unknown;
 }
 
 /** What sign-in and sign-up answer with (SessionOut). */
@@ -33,6 +34,18 @@ interface SessionDto {
 /** The list of permission names from /me, or undefined if it is missing or not a list of text. */
 function readPermissions(value: unknown): readonly string[] | undefined {
   return Array.isArray(value) && value.every((item) => typeof item === 'string') ? (value as string[]) : undefined;
+}
+
+/**
+ * The company from /me: { id, name, logoUri }. Missing, null or unreadable means no company, so a
+ * strange answer never stops the person from signing in. The logo link is made absolute.
+ */
+function readCompany(value: unknown, absoluteUrl: (link: string) => string): UserCompany | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const row = value as Record<string, unknown>;
+  if (typeof row.id !== 'string' || typeof row.name !== 'string' || row.name.trim() === '') return undefined;
+  const logo = typeof row.logoUri === 'string' && row.logoUri.trim() !== '' ? absoluteUrl(row.logoUri) : null;
+  return { id: row.id, name: row.name.trim(), logoUri: logo };
 }
 
 /** The phone's own time zone, such as America/St_Johns. Undefined if the phone will not say. */
@@ -172,7 +185,8 @@ export class HttpAuthService implements IAuthService {
       const me = await this.api.get<UserDto>('/me');
       const permissions = readPermissions(me.permissions);
       const roleName = typeof me.roleName === 'string' && me.roleName.trim() !== '' ? me.roleName.trim() : undefined;
-      return { ...user, ...(permissions ? { permissions } : {}), ...(roleName ? { roleName } : {}) };
+      const company = readCompany(me.company, (link) => this.api.absoluteUrl(link));
+      return { ...user, ...(permissions ? { permissions } : {}), ...(roleName ? { roleName } : {}), ...(company ? { company } : {}) };
     } catch {
       return user;
     }
@@ -203,6 +217,7 @@ export class HttpAuthService implements IAuthService {
     if (dto.role !== 'pending' && !isRole(dto.role)) return new AuthError('profile_unavailable');
     const permissions = readPermissions(dto.permissions);
     const roleName = typeof dto.roleName === 'string' && dto.roleName.trim() !== '' ? dto.roleName.trim() : undefined;
+    const company = readCompany(dto.company, (link) => this.api.absoluteUrl(link));
     return {
       id: dto.id,
       email: dto.email,
@@ -210,6 +225,7 @@ export class HttpAuthService implements IAuthService {
       role: dto.role,
       ...(permissions ? { permissions } : {}),
       ...(roleName ? { roleName } : {}),
+      ...(company ? { company } : {}),
     };
   }
 
