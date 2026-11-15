@@ -107,7 +107,15 @@ export class DemoAuthService implements IAuthService {
   }
 
   private seed(name: string, email: string, role: AuthUser['role']): void {
-    const user: AuthUser = { id: `demo-${email}`, email, name, role, permissions: demoPermissions(role) };
+    const user: AuthUser = {
+      id: `demo-${email}`,
+      email,
+      name,
+      role,
+      permissions: demoPermissions(role),
+      // A made-up company with no logo, so the home header can be tried without a server.
+      ...(role === 'patient' || role === 'caregiver' ? { company: { id: 'demo-company', name: 'Harbour Home Care', logoUri: null } } : {}),
+    };
     this.accounts.set(email, { user, password: DEMO_PASSWORD });
   }
 

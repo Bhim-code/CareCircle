@@ -1,5 +1,16 @@
 import type { AccountRole, Role } from './Role';
 
+/** The company (or family group) a person belongs to, from GET /me. */
+export interface UserCompany {
+  readonly id: string;
+  readonly name: string;
+  /**
+   * A signed link to the company's logo, or null when it has none. The link stops working after
+   * about 15 minutes, so it is never saved: the app asks /me again for a fresh one.
+   */
+  readonly logoUri: string | null;
+}
+
 /** The signed-in person, as the rest of the app sees them. */
 export interface AuthUser {
   readonly id: string;
@@ -14,6 +25,8 @@ export interface AuthUser {
   readonly permissions?: readonly string[];
   /** The name a supervisor gave the role, such as "Night nurse" (from GET /me). */
   readonly roleName?: string;
+  /** The company the person belongs to (from GET /me). Missing when they have none. */
+  readonly company?: UserCompany;
 }
 
 /** A person whose account has a role, so they may use the app. */

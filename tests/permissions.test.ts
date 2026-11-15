@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkSession, hasPermission, samePermissions } from '../src/application/permissions';
+import { checkSession, hasPermission, sameCompany, samePermissions } from '../src/application/permissions';
 import type { AuthUser } from '../src/domain/entities/AuthUser';
 import { AuthError } from '../src/domain/errors/AuthError';
 import type { IAuthService } from '../src/domain/services/IAuthService';
@@ -53,6 +53,19 @@ describe('checkSession', () => {
     assert.equal((await checkSession(service(async () => ({ ...base, name: 'Ana B' })), base)).kind, 'changed');
     assert.equal((await checkSession(service(async () => ({ ...base, role: 'pending' })), base)).kind, 'changed');
   });
+  it('swaps in a fresh logo link, because the old one expires', async () => {
+    const before = { ...base, company: { id: 'c-1', name: 'Harbour', logoUri: 'https://f.test/logo?sig=1' } };
+    const same = await checkSession(service(async () => ({ ...before })), before);
+    assert.equal(same.kind, 'same');
+    const fresh = await checkSession(service(async () => ({ ...before, company: { ...before.company, logoUri: 'https://f.test/logo?sig=2' } })), before);
+    assert.ok(fresh.kind === 'changed' && fresh.user.company?.logoUri === 'https://f.test/logo?sig=2');
+  });
+  it('picks up a company that appears, goes, or is renamed', async () => {
+    const withCompany = { ...base, company: { id: 'c-1', name: 'Harbour', logoUri: null } };
+    assert.equal((await checkSession(service(async () => withCompany), base)).kind, 'changed');
+    assert.equal((await checkSession(service(async () => base), withCompany)).kind, 'changed');
+    assert.equal((await checkSession(service(async () => ({ ...withCompany, company: { ...withCompany.company, name: 'Harbour Care' } })), withCompany)).kind, 'changed');
+  });
   it('keeps the known permissions when the backend sends none this time', async () => {
     const { permissions: _gone, ...without } = base;
     assert.equal((await checkSession(service(async () => without), base)).kind, 'same');
@@ -67,5 +80,16 @@ describe('checkSession', () => {
     assert.equal(result.kind, 'offline');
     const odd = await checkSession(service(async () => { throw new Error('boom'); }), base);
     assert.equal(odd.kind, 'offline');
+  });
+});
+
+describe('sameCompany', () => {
+  it('compares id, name and logo link, and treats two missing companies as the same', () => {
+    const company = { id: 'c', name: 'Harbour', logoUri: null };
+    assert.equal(sameCompany(undefined, undefined), true);
+    assert.equal(sameCompany(company, { ...company }), true);
+    assert.equal(sameCompany(company, undefined), false);
+    assert.equal(sameCompany(undefined, company), false);
+    assert.equal(sameCompany(company, { ...company, logoUri: 'x' }), false);
   });
 });

@@ -11,6 +11,7 @@ import { AppText } from '@/presentation/components/AppText';
 import { AlarmPermissionNotice } from '@/presentation/components/AlarmPermissionNotice';
 import { Can } from '@/presentation/components/Can';
 import { CaregiverDoses } from '@/presentation/components/CaregiverDoses';
+import { CompanyBadge } from '@/presentation/components/CompanyBadge';
 import { ShortcutTile } from '@/presentation/components/ShortcutTile';
 import { StatusPill } from '@/presentation/components/StatusPill';
 import { TextLink } from '@/presentation/components/TextLink';
@@ -73,6 +74,7 @@ export default function HomeScreen() {
         ]}
       >
         <View style={styles.column}>
+          {user.company ? <CompanyBadge company={user.company} /> : null}
           <AppText variant="title" style={styles.greeting}>
             {greetingFor(now)}, {firstName(user.name) || 'there'}
           </AppText>

@@ -1,4 +1,4 @@
-import type { AuthUser } from '../domain/entities/AuthUser';
+import type { AuthUser, UserCompany } from '../domain/entities/AuthUser';
 import type { IAuthService } from '../domain/services/IAuthService';
 import { describeAuthError } from './describeAuthError';
 
@@ -26,6 +26,12 @@ export function samePermissions(a: readonly string[] | undefined, b: readonly st
   return true;
 }
 
+/** True when two people have the same company, name and logo link (or both have none). */
+export function sameCompany(a: UserCompany | undefined, b: UserCompany | undefined): boolean {
+  if (!a || !b) return !a && !b;
+  return a.id === b.id && a.name === b.name && a.logoUri === b.logoUri;
+}
+
 /** What looking at the account again found out. */
 export type SessionCheck =
   /** Nothing the app shows has changed. */
@@ -48,14 +54,18 @@ export async function checkSession(service: IAuthService, current: AuthUser): Pr
     if (latest === null) return { kind: 'signedOut' };
     // A backend that did not send permissions this time says nothing new, so keep what is known.
     if (latest.permissions === undefined && current.permissions !== undefined) {
-      return latest.role === current.role && latest.name === current.name ? { kind: 'same' } : { kind: 'changed', user: { ...latest, permissions: current.permissions } };
+      return latest.role === current.role && latest.name === current.name && sameCompany(latest.company, current.company)
+        ? { kind: 'same' }
+        : { kind: 'changed', user: { ...latest, permissions: current.permissions } };
     }
     const unchanged =
       latest.id === current.id &&
       latest.role === current.role &&
       latest.name === current.name &&
       latest.roleName === current.roleName &&
-      samePermissions(latest.permissions, current.permissions);
+      samePermissions(latest.permissions, current.permissions) &&
+      // The logo link is signed and expires, so a new link counts as a change: the app swaps it in quietly.
+      sameCompany(latest.company, current.company);
     return unchanged ? { kind: 'same' } : { kind: 'changed', user: latest };
   } catch (error) {
     return { kind: 'offline', message: describeAuthError(error) };
