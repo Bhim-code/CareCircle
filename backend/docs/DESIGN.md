@@ -144,7 +144,7 @@ How this is enforced:
 
 ## 5. Testing
 
-`pytest` runs 234 automated tests against a real PostgreSQL database built from the
+`pytest` runs 240 automated tests against a real PostgreSQL database built from the
 migrations (about 20 seconds). Each test starts with empty tables.
 
 | File | What it proves |
@@ -159,6 +159,7 @@ migrations (about 20 seconds). Each test starts with empty tables.
 | `test_people_roles.py` (17) | New sign-ups wait with no access; assigning a role unlocks the app and signs them out; supervisors can make supervisors; nobody changes their own role or permissions; last supervisor protected; only admins give admin; patient-to-caregiver ends links but keeps records; extra permissions and role permissions take effect at once; custom roles; a limited supervisor role is enforced; create person with set-password email; profile, photo and history (append-only); delete keeps records; other companies out of reach |
 | `test_companies.py` (16) | Two companies: each supervisor sees all of their own company's patients and caregivers and none of the other's (lists, search, by id, CSV, overview, access log); a supervisor can switch only their own company's caregivers on or off (signs them out at once); only admins create companies and move people |
 | `test_skip_doses.py` (14) | Skip only by the patient, once, not when taken, not hours early; take after skip; skipped doses get no missed-dose alert or due push; never both taken and skipped (database rule); staff see skipped separately; caregivers read linked patients' doses only, logged, and cannot confirm or skip |
+| `test_company_logo.py` (6) | Supervisors upload, replace and remove their own company's logo (JPEG/PNG, 2 MB; SVG, PDF and broken images refused); saved as a PNG of at most 512 px; members get it in `/admin/me` and `/me`; signed links expire, old files are deleted; other companies 404, patients 403 |
 | `test_company_settings.py` (8) | A new company starts at 10 and 5 minutes; supervisors change their own company's times only (404 for others, 403 without `company.settings`), checked 1–240 and 0–240; alerts and the dose status follow the company's times; patients without a company use the default |
 | `test_jobs.py` (15) | Missed-dose alert after 10 minutes, sent once, only to linked caregivers who opted in, retried on failure; company patients: supervisors 5 minutes later (at once with no caregiver), never other companies or turned-off supervisors, not after confirm or skip; due pushes once; no medicine names |
 | `test_care_links.py` (8), `test_preferences.py` (5) | Invitations, accepting, ending; demo addresses work outside production only; settings per person, alarm settings kept when an older app saves only four, snooze only 5/10/15 (also a database rule) |

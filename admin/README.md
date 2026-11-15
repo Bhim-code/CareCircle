@@ -39,7 +39,7 @@ Patients and caregivers are refused; they use the app. The port must match
 | Patient: Documents | Health documents |
 | All accounts | Everyone in your company, filtered by role. Supervisors get an on/off switch on caregivers; admins on everyone (except themselves) and can change a person's company. |
 | Companies | Admin only: create companies, see their size and their missed-dose alert times |
-| Company settings | Supervisors (permission `company.settings`): when a dose counts as missed and the caregivers are alerted (default 10 minutes), and how much later the supervisors are alerted (default 5). Admins reach it from Companies. |
+| Company settings | Supervisors (permission `company.settings`): the company logo (shown at the top of the menu, on Companies and in the app), and when a dose counts as missed and the caregivers are alerted (default 10 minutes), and how much later the supervisors are alerted (default 5). Admins reach it from Companies. |
 | Access log | Who looked at which patient's data and when, including refused attempts |
 
 Every patient page and export is written to the access log by the API.

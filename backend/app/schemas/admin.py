@@ -6,6 +6,7 @@ from pydantic import Field, StringConstraints
 
 from app.schemas.base import CamelModel
 from app.schemas.common import PersonOut, PersonWithEmailOut, UtcDateTime
+from app.schemas.auth import CompanyBrandOut
 
 T = TypeVar("T")
 
@@ -39,6 +40,8 @@ class CompanyOut(CompanyRef):
     missed_dose_after_minutes: int
     # Supervisors are alerted this many minutes after the caregivers if still not confirmed.
     missed_dose_escalate_after_minutes: int
+    # Signed link to the logo (works for a few minutes; fetch again for a new one), or null.
+    logo_uri: str | None = None
     created_at: UtcDateTime
 
 
@@ -236,3 +239,5 @@ class ProfileOut(ProfileFields):
 class StaffMeOut(CamelModel):
     person: AdminUserOut
     permissions: list[str]
+    # The person's company with its logo (null for admins and people without a company).
+    company: CompanyBrandOut | None = None

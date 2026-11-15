@@ -61,11 +61,20 @@ class UserOut(CamelModel):
     timezone: str
 
 
+class CompanyBrandOut(CamelModel):
+    id: uuid.UUID
+    name: str
+    # Signed link to the company's logo, valid for a few minutes; null when it has none.
+    logo_uri: str | None = None
+
+
 class MeOut(UserOut):
     # The role's name (e.g. "Night nurse"); null while pending.
     role_name: str | None = None
     # Everything this person may do (role permissions + their own extra ones).
     permissions: list[str] = []
+    # The company (or family group) this person belongs to, with its logo; null if none.
+    company: CompanyBrandOut | None = None
 
 
 class TokensOut(CamelModel):

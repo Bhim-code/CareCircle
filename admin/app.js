@@ -233,11 +233,15 @@ function shell(current, content) {
   return h('div', { class: 'min-h-screen md:grid md:grid-cols-[15rem_1fr]' },
     h('aside', { class: 'border-b border-rule bg-paper px-4 py-4 md:sticky md:top-0 md:h-screen md:border-b-0 md:border-r md:py-8' },
       h('div', { class: 'flex items-center gap-2 px-3' }, brandMark(), h('span', { class: 'text-lg font-bold' }, 'CareCircle')),
-      h('div', { class: 'mt-4 md:mt-8' }, nav),
+      s && s.company ? h('div', { class: 'mt-4 flex items-center gap-3 rounded-md border border-rule bg-white px-3 py-2' },
+        s.companyLogo
+          ? h('img', { src: photoSrc(s.companyLogo), alt: '', class: 'h-9 w-9 shrink-0 rounded object-contain' })
+          : h('span', { 'aria-hidden': 'true', class: 'grid h-9 w-9 shrink-0 place-items-center rounded bg-sage-soft font-bold text-sage-dark' }, s.company.trim()[0].toUpperCase()),
+        h('span', { class: 'min-w-0 text-sm font-bold leading-tight' }, s.company)) : null,
+      h('div', { class: 'mt-4 md:mt-6' }, nav),
       user ? h('div', { class: 'mt-4 border-t border-rule px-3 pt-4 md:absolute md:bottom-8 md:w-[13rem]' },
         h('p', { class: 'font-bold' }, user.name),
         h('p', { class: 'text-sm text-muted' }, user.role === 'admin' ? 'Administrator, all companies' : (s.roleName || 'Supervisor')),
-        s.company ? h('p', { class: 'text-sm text-muted' }, s.company) : null,
         h('div', { class: 'mt-2' }, signOut)) : null),
     h('main', { id: 'main', tabindex: '-1', class: 'mx-auto w-full min-w-0 max-w-6xl px-4 py-8 md:px-10' }, content));
 }
@@ -335,14 +339,7 @@ function signInPage(notice) {
           await fetch(`${API}/auth/sign-out`, { method: 'POST', headers: { Authorization: `Bearer ${body.accessToken}` } });
           throw new Error('This panel is for supervisors and administrators. Patients and caregivers use the CareCircle app.');
         }
-        session.set(body);
-        if (body.user.role === 'supervisor') {
-          // Show which company this supervisor covers.
-          try {
-            const [own] = await api('/admin/organizations');
-            if (own) session.set({ ...session.get(), company: own.name });
-          } catch { /* shown as missing; not critical */ }
-        }
+        session.set(body);  // the company and its logo come with /admin/me on the next page
         go('#/overview');
       } catch (err) {
         message.textContent = err instanceof TypeError ? `Cannot reach the API at ${API}. Is it running?` : err.message;
@@ -906,7 +903,9 @@ async function companiesPage(root) {
     h('thead', {}, h('tr', { class: 'text-sm text-muted' }, ['Company', 'Patients', 'Caregivers', 'Supervisors', 'Missed-dose alerts', 'Created']
       .map((t) => h('th', { scope: 'col', class: 'pb-2 pr-4 font-normal' }, t)))),
     h('tbody', {}, companies.map((c) => h('tr', { class: 'border-t border-rule' },
-      h('td', { class: 'py-3 pr-4 font-bold' }, c.name),
+      h('td', { class: 'py-3 pr-4 font-bold' }, h('span', { class: 'flex items-center gap-3' },
+        c.logoUri ? h('img', { src: photoSrc(c.logoUri), alt: '', class: 'h-8 w-8 rounded object-contain' })
+          : h('span', { 'aria-hidden': 'true', class: 'h-8 w-8 rounded bg-sage-soft' }), c.name)),
       h('td', { class: 'py-3 pr-4' }, c.patients),
       h('td', { class: 'py-3 pr-4' }, c.caregivers),
       h('td', { class: 'py-3 pr-4' }, c.supervisors),
@@ -984,9 +983,48 @@ async function companySettingsPage(root) {
   if (!can('company.settings')) form.querySelectorAll('input').forEach((i) => { i.disabled = true; });
 
   root.replaceChildren(shell('#/company', [back, pageTitle(myRole() === 'admin' ? c.name : 'Company settings'),
-    h('p', { class: 'max-w-prose text-muted' },
+    logoSection(c),
+    h('h2', { class: 'mt-10 text-xl font-bold' }, 'Missed-dose alerts'),
+    h('p', { class: 'mt-1 max-w-prose text-muted' },
       `When ${c.name} is told about a missed medicine dose. Applies to all of its patients, from the next check (within a minute).`),
-    h('h2', { class: 'mt-6 text-xl font-bold' }, 'Missed-dose alerts'), form]));
+    form]));
+}
+
+function logoSection(c) {
+  const editable = can('company.settings');
+  const msg = h('p', { role: 'alert', class: 'min-h-[1.25rem] text-sm text-missed' });
+  const input = h('input', { type: 'file', id: 'logo-file', accept: 'image/png,image/jpeg', class: 'sr-only' });
+  input.addEventListener('change', async () => {
+    const file = input.files[0];
+    msg.textContent = '';
+    if (!file) return;
+    if (!['image/png', 'image/jpeg'].includes(file.type)) { msg.textContent = 'Choose a PNG or JPEG image.'; return; }
+    if (file.size > 2 * 1024 * 1024) { msg.textContent = 'The logo must be 2 MB or smaller.'; return; }
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch(`${API}/admin/organizations/${c.id}/logo`, { method: 'POST', body: formData,
+      headers: { Authorization: `Bearer ${session.get().accessToken}` } });
+    if (res.ok) { toast('Logo saved. Everyone in the company sees it in the panel and the app.'); render(); return; }
+    const body = await res.json().catch(() => null);
+    msg.textContent = (body && body.error && body.error.message) || 'The logo could not be saved.';
+  });
+  const preview = c.logoUri
+    ? h('img', { src: photoSrc(c.logoUri), alt: `${c.name} logo`, class: 'h-24 w-24 rounded-md border border-rule bg-white object-contain p-2' })
+    : h('div', { class: 'grid h-24 w-24 place-items-center rounded-md border border-dashed border-rule text-sm text-muted' }, 'No logo');
+  return h('section', { 'aria-labelledby': 'logo-title' },
+    h('h2', { id: 'logo-title', class: 'text-xl font-bold' }, 'Logo'),
+    h('p', { class: 'mt-1 max-w-prose text-muted' }, 'Shown to your supervisors in this panel and to your patients and caregivers in the app. PNG or JPEG, up to 2 MB; a square image works best.'),
+    h('div', { class: 'mt-4 flex flex-wrap items-center gap-5' }, preview,
+      editable ? h('div', { class: 'flex flex-wrap items-center gap-3' },
+        h('label', { for: 'logo-file', class: `${buttonClass} cursor-pointer` }, c.logoUri ? 'Change logo' : 'Upload logo'), input,
+        c.logoUri ? h('button', { class: 'text-missed underline underline-offset-2', onclick: async () => {
+          try {
+            await api(`/admin/organizations/${c.id}/logo`, { method: 'DELETE' });
+            toast('Logo removed.');
+            render();
+          } catch (err) { msg.textContent = err.message; }
+        } }, 'Remove') : null) : null),
+    msg);
 }
 
 function clock(minutes) {
@@ -1456,7 +1494,8 @@ async function render() {
     // Refresh what I may do on every page, so changes by others apply at once.
     const meInfo = await api('/admin/me');
     session.set({ ...session.get(), permissions: meInfo.permissions, user: { ...session.get().user, roleId: meInfo.person.roleId },
-      roleName: meInfo.person.roleName });
+      roleName: meInfo.person.roleName, company: meInfo.company ? meInfo.company.name : null,
+      companyLogo: meInfo.company ? meInfo.company.logoUri : null });
   } catch (err) {
     if (err.status === 403) { session.clear(); go('#/sign-in', 'Your account no longer has access to the admin panel.'); }
     if (err.status !== 401 && err.status !== 403) root.replaceChildren(errorBox(err));

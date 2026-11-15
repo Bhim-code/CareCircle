@@ -22,6 +22,10 @@ http://localhost:8000/docs.
   such as `["entries.write.incident", "entries.write.medication"]`. Use it to decide which
   record kinds to offer, instead of the fixed table in the contract. The fixed table is
   now only the default.
+- `GET /me` also returns `company`: `{ id, name, logoUri }` for people in a company (or family
+  group), `null` otherwise. `logoUri` is a signed PNG link (at most 512 x 512, works for 15
+  minutes; call `/me` again for a fresh one) or `null` when the company has no logo. Show it
+  on the home screen header, with the company name; no sign-in header is needed to load it.
 - A role can be changed later (patient to caregiver and so on): treat it like a fresh
   sign-in, because the person is signed out then too.
 

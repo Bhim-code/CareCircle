@@ -148,6 +148,80 @@ def signed_profile_uri(user_id: uuid.UUID, key: str) -> str:
         f"/files/profile-photos/{user_id}?v={key}&expires={expires}&sig={sig}"
 
 
+# --- company logos -------------------------------------------------------------
+# Stored under logos/. Decoded and saved again as a PNG no larger than LOGO_MAX_SIDE, which
+# proves it is an image, removes hidden metadata and keeps it small.
+
+LOGO_MAX_BYTES = 2 * 1024 * 1024
+LOGO_MAX_SIDE = 512
+
+
+def logo_dir() -> Path:
+    path = photo_dir() / "logos"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def clean_logo(data: bytes) -> bytes:
+    """A PNG version of an uploaded JPEG or PNG logo. ValueError if it is not one."""
+    import io
+
+    from PIL import Image, UnidentifiedImageError
+
+    if sniff_type(data) is None:
+        raise ValueError("type")
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            if image.width * image.height > 25_000_000:
+                raise ValueError("size")
+            image.load()
+            image = image.convert("RGBA")
+            image.thumbnail((LOGO_MAX_SIDE, LOGO_MAX_SIDE))
+            out = io.BytesIO()
+            image.save(out, format="PNG", optimize=True)
+            return out.getvalue()
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+        raise ValueError("unreadable") from None
+
+
+def save_logo(png: bytes) -> str:
+    key = f"{uuid.uuid4().hex}.png"
+    (logo_dir() / key).write_bytes(png)
+    return key
+
+
+def remove_logo(key: str | None) -> None:
+    if key:
+        (logo_dir() / key).unlink(missing_ok=True)
+
+
+def company_brand(db: Session, organization_id: uuid.UUID | None):
+    """The company's name and logo link for a signed-in member (None without a company)."""
+    from app.db.models import Organization
+    from app.schemas.auth import CompanyBrandOut
+
+    org = db.get(Organization, organization_id) if organization_id else None
+    if org is None:
+        return None
+    return CompanyBrandOut(id=org.id, name=org.name, logo_uri=signed_logo_uri(org.id, org.logo_key))
+
+
+def signed_logo_uri(organization_id: uuid.UUID, key: str | None) -> str | None:
+    if not key:
+        return None
+    settings = get_settings()
+    expires = int(time.time()) + settings.photo_link_minutes * 60
+    sig = _signature(f"logo:{organization_id}:{key}", expires)
+    return settings.public_base_url.rstrip("/") + \
+        f"/files/logos/{organization_id}?v={key}&expires={expires}&sig={sig}"
+
+
+def logo_signature_ok(organization_id: uuid.UUID, key: str, expires: int, sig: str) -> bool:
+    if expires < time.time():
+        return False
+    return hmac.compare_digest(_signature(f"logo:{organization_id}:{key}", expires), sig)
+
+
 def profile_signature_ok(user_id: uuid.UUID, key: str, expires: int, sig: str) -> bool:
     if expires < time.time():
         return False
