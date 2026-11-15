@@ -18,7 +18,7 @@ from app.db.models import CareLink, User
 from app.db.session import get_db
 from app.schemas.care_links import CareLinkOut, InvitationIn
 from app.schemas.common import PersonWithEmailOut
-from app.services.mailer import send_email
+from app.services import emails, mailer
 
 router = APIRouter(prefix="/care-links", tags=["care links"])
 
@@ -56,9 +56,7 @@ def invite(body: InvitationIn, me: CurrentUser = Depends(patient_only),
         db.rollback()
         raise ApiError(409, "This person is already invited or linked.", code="already_linked") from None
     db.refresh(link)
-    send_email(body.email, "You have been invited to CareCircle",
-               f"{me.user.name} has invited you to help look after them on CareCircle.\n\n"
-               f"Sign in (or sign up as a caregiver) with this email address to accept.")
+    mailer.send(body.email, emails.care_invitation(me.user.name))
     return _out(link, me.user, None)
 
 

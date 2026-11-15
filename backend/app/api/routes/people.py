@@ -49,7 +49,7 @@ from app.schemas.admin import (
 from app.schemas.common import PersonWithEmailOut
 from app.services import access, notifications, photos
 from app.services import permissions as perms
-from app.services.mailer import send_email
+from app.services import emails, mailer
 
 router = APIRouter(prefix="/admin", tags=["people, roles and permissions"])
 files_router = APIRouter(tags=["files"])
@@ -231,10 +231,10 @@ def create_person(body: PersonCreateIn, me: CurrentUser = Depends(need("people.c
     db.add(PasswordResetToken(user_id=user.id, token_hash=token_hash(token),
                               expires_at=utcnow() + timedelta(hours=_SET_PASSWORD_HOURS)))
     db.commit()
-    send_email(user.email, "Your CareCircle account",
-               f"Hello {user.name},\n\n{me.user.name} has created a CareCircle account for you.\n"
-               f"Choose your password within {_SET_PASSWORD_HOURS} hours with this link:\n\n"
-               f"{get_settings().password_reset_url}?token={token}\n")
+    company = db.get(Organization, user.organization_id) if user.organization_id else None
+    mailer.send(user.email, emails.account_created(
+        user.name, me.user.name, f"{get_settings().password_reset_url}?token={token}",
+        _SET_PASSWORD_HOURS, company.name if company else None))
     return _profile_out(db, me, user)
 
 

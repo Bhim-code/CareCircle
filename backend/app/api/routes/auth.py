@@ -29,7 +29,7 @@ from app.schemas.auth import (
     TokensOut,
 )
 from app.services import auth as sessions
-from app.services.mailer import send_email
+from app.services import emails, mailer
 
 router = APIRouter(prefix="/auth", tags=["sign-in"])
 
@@ -104,9 +104,7 @@ def request_password_reset(body: PasswordResetIn, request: Request,
                                   expires_at=utcnow() + timedelta(minutes=minutes)))
         db.commit()
         link = f"{get_settings().password_reset_url}?token={token}"
-        send_email(user.email, "Reset your CareCircle password",
-                   f"Hello {user.name},\n\nTo choose a new password, open this link within "
-                   f"{minutes} minutes:\n\n{link}\n\nIf you did not ask for this, ignore this email.")
+        mailer.send(user.email, emails.password_reset(user.name, link, minutes))
     return Response(status_code=204)
 
 

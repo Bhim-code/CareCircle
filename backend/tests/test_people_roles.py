@@ -222,7 +222,7 @@ def test_create_person_who_then_chooses_a_password(client, team):
                        headers=sue.auth)
     assert made.status_code == 201
     assert made.json()["person"]["roleName"] == "Caregiver" and made.json()["phone"] == "709 555 0100"
-    token = re.search(r"token=([\w-]+)", mailer.outbox[-1].get_content()).group(1)
+    token = re.search(r"token=([\w-]+)", mailer.text_of(mailer.outbox[-1])).group(1)
     assert client.post("/auth/password-reset/confirm", json={"token": token, "newPassword": "ben-pass-1"}
                        ).status_code == 204
     sign_in(client, "ben@test.example", "ben-pass-1")

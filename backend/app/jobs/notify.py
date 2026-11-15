@@ -22,8 +22,9 @@ pushes_sent: list[dict] = []
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 
 
-def email(to: str, subject: str, body: str) -> bool:
-    return send_email(to, subject, body)
+def email(to: str, message) -> bool:
+    """message: a designed email from app/services/emails.py."""
+    return send_email(to, message.subject, message.text, message.html)
 
 
 def phone_call(recipient_id: str, message: str) -> bool:

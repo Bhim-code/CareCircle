@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     password_reset_minutes: int = Field(default=30, ge=5, le=120)
     # Where the "choose a new password" link in the reset email points.
     password_reset_url: str = "carecircle://reset-password"
+    # The admin panel's address, for buttons in supervisors' emails ("Open their reminders").
+    admin_panel_url: str = "http://localhost:5500"
 
     # --- Protection ----------------------------------------------------------
     rate_limit_enabled: bool = True
