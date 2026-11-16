@@ -357,19 +357,32 @@ function setUnread(count) {
   }
 }
 
+const NOTICE_ICON = { 'permissions.changed': 'shield', 'record.incident': 'alert', 'dose.missed': 'pill',
+  'care.linked': 'link', 'care.unlinked': 'unlink' };
+const NOTICE_URGENT = new Set(['record.incident', 'dose.missed']);
+
+/** Where a notification leads: the patient's records or reminders, or the person's page. */
+function noticeLink(n) {
+  if (!n.aboutUserId) return null;
+  if (n.kind === 'record.incident' && can('records.view')) return { href: `#/patients/${n.aboutUserId}/records`, icon: 'records', label: 'Open their records' };
+  if (n.kind === 'dose.missed' && can('records.view')) return { href: `#/patients/${n.aboutUserId}/reminders`, icon: 'pill', label: 'Open their reminders' };
+  if (can('people.view')) return { href: `#/people/${n.aboutUserId}`, icon: 'user', label: 'Open their page' };
+  return null;
+}
+
 /** One notification, as a row in the bell's panel and on the Notifications page. */
 function noticeRow(n, compact, onDone) {
   const markRead = () => api(`/notifications/${n.id}/read`, { method: 'POST' }).catch(() => {});
   return h('li', { class: `flex items-start gap-3 rounded-xl px-3 py-3 ${n.readAt ? '' : 'bg-white'}` },
-    h('span', { class: 'relative' }, iconBadge(n.kind === 'permissions.changed' ? 'shield' : 'bell', n.readAt ? 'muted' : 'sage'),
+    h('span', { class: 'relative' }, iconBadge(NOTICE_ICON[n.kind] || 'bell', n.readAt ? 'muted' : (NOTICE_URGENT.has(n.kind) ? 'missed' : 'sage')),
       n.readAt ? null : h('span', { class: 'absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-white bg-missed', 'aria-hidden': 'true' })),
     h('div', { class: 'min-w-0 flex-1' },
       h('p', { class: `leading-snug ${n.readAt ? '' : 'font-bold'}` }, n.title, n.readAt ? null : h('span', { class: 'sr-only' }, ' (unread)')),
       h('p', { class: `mt-1 text-sm text-muted ${compact ? 'line-clamp-2' : 'max-w-prose'}` }, n.body),
       h('div', { class: 'mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs' },
         h('span', { class: 'inline-flex items-center gap-1 text-muted' }, ic('clock', 'h-3.5 w-3.5'), fmtDateTime(n.createdAt)),
-        n.aboutUserId && can('people.view') ? h('a', { href: `#/people/${n.aboutUserId}`, class: 'inline-flex items-center gap-1 font-bold text-sage-dark hover:underline',
-          onclick: () => { markRead(); closeBellPanel(); } }, ic('user', 'h-3.5 w-3.5'), 'Open their page') : null,
+        noticeLink(n) ? h('a', { href: noticeLink(n).href, class: 'inline-flex items-center gap-1 font-bold text-sage-dark hover:underline',
+          onclick: () => { markRead(); closeBellPanel(); } }, ic(noticeLink(n).icon, 'h-3.5 w-3.5'), noticeLink(n).label) : null,
         n.readAt ? null : h('button', { class: 'inline-flex items-center gap-1 font-bold text-muted hover:text-ink',
           onclick: async (e) => { e.stopPropagation(); await markRead(); if (onDone) onDone(); } }, ic('check', 'h-3.5 w-3.5'), 'Mark as read'))));
 }
@@ -662,6 +675,7 @@ function shell(current, content) {
     navGroup(admin ? 'Platform' : 'Company', [
       admin ? navLink('#/companies', 'Companies', current, 'building') : null,
       admin ? navLink('#/branding', 'CareCircle logo', current, 'image') : null,
+      admin ? navLink('#/email', 'Email', current, 'mail') : null,
       !admin && can('company.settings') ? navLink('#/company', 'Company settings', current, 'settings') : null,
       can('audit.view') ? navLink('#/access-log', 'Access log', current, 'history') : null]));
   const signOut = h('button', {
@@ -1970,6 +1984,41 @@ async function caregiverPage(root, caregiverId) {
   ]));
 }
 
+/** The platform owner: how CareCircle sends email, and a test. The password is never shown. */
+async function emailPage(root) {
+  const e = await api('/admin/email');
+  const row = (label, value) => h('div', { class: 'flex flex-col gap-0.5 sm:flex-row sm:gap-4' },
+    h('dt', { class: 'w-44 shrink-0 text-muted' }, label), h('dd', { class: 'min-w-0 break-words font-bold' }, value));
+  const result = h('div', { 'aria-live': 'polite' });
+  const testBtn = h('button', { class: primaryClass, onclick: async () => {
+    testBtn.disabled = true;
+    result.replaceChildren(h('p', { class: 'mt-4 text-muted' }, 'Sending…'));
+    try {
+      const r = await api('/admin/email/test', { method: 'POST' });
+      result.replaceChildren(r.sent
+        ? h('p', { class: 'mt-4 flex items-start gap-2 rounded-xl bg-taken/10 px-4 py-3 text-taken' }, ic('check', 'mt-0.5 h-4 w-4 shrink-0'),
+          e.configured ? `Sent to ${r.to}. Check that inbox, and its spam folder.` : `Written to the API's log instead of sent, because email is not set up.`)
+        : h('p', { class: 'mt-4 flex items-start gap-2 rounded-xl bg-missed/10 px-4 py-3 text-missed' }, ic('alert', 'mt-0.5 h-4 w-4 shrink-0'), `Not sent. ${r.problem}`));
+    } catch (err) { result.replaceChildren(h('p', { class: 'mt-4 text-missed' }, err.message)); }
+    testBtn.disabled = false;
+  } }, ic('mail'), 'Send a test email to me');
+  root.replaceChildren(shell('#/email', [
+    pageTitle('Email'),
+    h('p', { class: '-mt-4 mb-6 max-w-prose text-muted' }, 'How CareCircle sends missed-dose alerts, notifications and password links. These come from the SMTP settings in the server\'s .env file; change them there and restart the API.'),
+    h('section', { class: 'rounded-2xl border border-rule bg-white p-6' },
+      h('div', { class: 'flex items-center gap-3' }, iconBadge(e.configured ? 'check' : 'alert', e.configured ? 'sage' : 'due'),
+        h('h2', { class: 'text-lg font-bold' }, e.configured ? 'Email is set up' : 'Email is not set up: messages are only written to the API\'s log')),
+      h('dl', { class: 'mt-5 space-y-3' },
+        row('Sends from', e.sender),
+        row('Mail server', e.configured ? `${e.host}, port ${e.port}${e.starttls ? ', encrypted (STARTTLS)' : ''}` : 'None (SMTP_HOST is empty)'),
+        row('Signs in as', e.username || 'Nobody'),
+        row('Password', e.passwordSet ? 'Set (never shown here)' : 'Not set'),
+        row('Admin panel address', e.adminPanelUrl),
+        row('Password links go to', e.passwordLinks.replace('?token=…', ''))),
+      h('div', { class: 'mt-6' }, testBtn), result),
+    h('p', { class: 'mt-4 max-w-prose text-sm text-muted' }, 'With Gmail, SMTP_PASSWORD is an App Password (Google account, Security, App passwords), not the normal password, and SMTP_FROM uses the same address.')]));
+}
+
 async function companiesPage(root) {
   const companies = await api('/admin/organizations');
   const name = h('input', { id: 'company-name', required: true, maxlength: 100, class: `${inputClass} w-full sm:w-72` });
@@ -2731,6 +2780,7 @@ async function render({ quiet = false } = {}) {
     else if (path === '/roles') await rolesPage(root);
     else if (path === '/today') await todayPage(root);
     else if (path === '/companies') await companiesPage(root);
+    else if (path === '/email') await emailPage(root);
     else if (path === '/company') await companySettingsPage(root);
     else if (path === '/branding') await brandingPage(root);
     else if (path === '/notifications') await notificationsPage(root);

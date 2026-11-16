@@ -264,3 +264,15 @@ def email_changed(name: str, new_email: str, by: str, to_old: bool) -> Email:
         greeting=f"Hello {name},",
         paragraphs=paragraphs,
         why="You get this because the email of a CareCircle account was changed to or from this address.")
+
+
+def test_email(name: str) -> Email:
+    """From the admin panel's Email page."""
+    return render(
+        subject="CareCircle test email",
+        preview="Email from CareCircle works.",
+        title="Email from CareCircle works",
+        greeting=f"Hello {name},",
+        paragraphs=["This is a test from the Email page of the CareCircle admin panel. "
+                    "Missed-dose alerts, password links and notifications will arrive like this one."],
+        why="You get this because you asked for a test email.")

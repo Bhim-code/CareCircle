@@ -273,3 +273,22 @@ class StaffMeOut(CamelModel):
     permissions: list[str]
     # The person's company with its logo (null for admins and people without a company).
     company: CompanyBrandOut | None = None
+
+
+class EmailSettingsOut(CamelModel):
+    """How CareCircle sends email (from the server's settings). Never the password."""
+    configured: bool  # False: emails are only written to the server's log
+    host: str
+    port: int
+    username: str
+    password_set: bool
+    sender: str
+    starttls: bool
+    admin_panel_url: str
+    password_links: str  # where "choose a password" links in emails go
+
+
+class EmailTestOut(CamelModel):
+    sent: bool
+    to: str
+    problem: str | None = None

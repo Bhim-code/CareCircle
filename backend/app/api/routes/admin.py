@@ -16,14 +16,16 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from app.api.deps import CurrentUser, current_user
+from app.core.config import get_settings
 from app.core.errors import ApiError
+from app.core.rate_limit import enforce
 from app.db.models import (
     AccessLog,
     CareLink,
@@ -47,6 +49,8 @@ from app.schemas.admin import (
     CaregiverDetailOut,
     CaregiverPatientOut,
     CareLinkIn,
+    EmailSettingsOut,
+    EmailTestOut,
     CompanyIn,
     CompanySettingsIn,
     CompanyOut,
@@ -59,7 +63,7 @@ from app.schemas.admin import (
 from app.schemas.common import PersonOut, PersonWithEmailOut
 from app.schemas.entries import EntryOut, Kind
 from app.core.security import utcnow
-from app.services import access, notifications, photos, stats
+from app.services import access, emails, mailer, notifications, photos, stats
 from app.api.routes.health_records import document_out
 from app.services.permissions import has_permission
 from app.services.reminders import local_day_bounds
@@ -604,3 +608,24 @@ def access_log(patient_id: Annotated[uuid.UUID | None, Query(alias="patientId")]
                           patient=PersonWithEmailOut.model_validate(p) if p else None,
                           action=log.action, outcome=log.outcome) for log, v, p in rows]
     return Page(items=items, total=total, page=page, page_size=page_size)
+
+
+# --- email ---------------------------------------------------------------------
+
+@router.get("/email", response_model=EmailSettingsOut)
+def email_settings(me: CurrentUser = Depends(admin)) -> EmailSettingsOut:
+    """The platform owner checks how email is set up (SMTP_* in the server's .env)."""
+    s = get_settings()
+    return EmailSettingsOut(configured=bool(s.smtp_host), host=s.smtp_host, port=s.smtp_port,
+                            username=s.smtp_username, password_set=bool(s.smtp_password),
+                            sender=s.smtp_from, starttls=s.smtp_starttls,
+                            admin_panel_url=s.admin_panel_url, password_links=s.password_link("…"))
+
+
+@router.post("/email/test", response_model=EmailTestOut)
+def send_test_email(request: Request, me: CurrentUser = Depends(admin)) -> EmailTestOut:
+    """Send a test email to the platform owner's own address and say what went wrong, if
+    anything."""
+    enforce(request, "email-test", 5, 300)
+    problem = mailer.send_test(me.user.email, emails.test_email(me.user.name))
+    return EmailTestOut(sent=problem is None, to=me.user.email, problem=problem)
