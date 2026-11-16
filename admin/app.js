@@ -130,6 +130,8 @@ const ICONS = {
   records: ['M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z', 'M14 2v4a2 2 0 0 0 2 2h4', 'M10 9H8', 'M16 13H8', 'M16 17H8'],
   folder: ['M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'],
   alarm: [['circle', { cx: 12, cy: 13, r: 8 }], 'M12 9v4l2 2', 'M5 3 2 6', 'm22 6-3-3', 'M6.38 18.7 4 21', 'M17.64 18.67 20 21'],
+  notebook: ['M2 6h4', 'M2 10h4', 'M2 14h4', 'M2 18h4', 'M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z', 'M10 8h6', 'M10 12h6'],
+  pen: ['M12 20h9', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'],
   plan: ['m3 17 2 2 4-4', 'm3 7 2 2 4-4', 'M13 6h8', 'M13 12h8', 'M13 18h8'],
   alert: ['m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3', 'M12 9v4', 'M12 17h.01'],
   userPlus: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', ['circle', { cx: 9, cy: 7, r: 4 }], 'M19 8v6', 'M22 11h-6'],
@@ -616,7 +618,7 @@ const LIVE_TOPICS = {
   '/roles': ['roles', 'people'], '/notifications': ['notification'],
   '/companies': ['company', 'people'], '/company': ['company'],
 };
-const PATIENT_TAB_TOPICS = { records: ['records'], documents: ['records'], medicines: ['doses'], reminders: ['doses'], plan: ['tasks'] };
+const PATIENT_TAB_TOPICS = { shifts: ['records'], records: ['records'], documents: ['records'], medicines: ['doses'], reminders: ['doses'], plan: ['tasks'] };
 
 function pageTopics(path) {
   if (LIVE_TOPICS[path]) return LIVE_TOPICS[path];
@@ -1608,7 +1610,7 @@ async function profilePage(root, userId) {
           u.company ? h('span', { class: 'inline-flex items-center gap-1.5 text-muted' }, ic('building'), u.company.name) : null),
         links)),
     h('section', { class: 'mt-10' }, sectionTitle('user', 'Details'), detailsForm),
-    roleBlock, permBlock, history]));
+    signatureSection(u, self), roleBlock, permBlock, history]));
   if (editing && inputs.name) inputs.name.focus();
 }
 
@@ -2128,6 +2130,7 @@ async function companySettingsPage(root) {
   root.replaceChildren(shell('#/company', [back, pageTitle(myRole() === 'admin' ? c.name : 'Company settings'),
     h('div', { class: 'space-y-6' },
       h('div', { class: 'rounded-lg border border-rule bg-white p-6' }, logoSection(c)),
+      shiftsSection(c),
       h('section', { class: 'rounded-lg border border-rule bg-white p-6', 'aria-labelledby': 'alerts-title' },
         h('h2', { id: 'alerts-title', class: 'flex items-center gap-2.5 text-xl font-bold' }, ic('alarm', 'h-5 w-5 text-sage-dark'), 'Missed-dose alerts'),
         h('p', { class: 'mt-1 max-w-prose text-muted' },
@@ -2320,7 +2323,7 @@ function caregiversCard(patient, caregivers) {
 async function patientPage(root, patientId, tab) {
   const detail = await api(`/admin/patients/${encodeURIComponent(patientId)}`);
   const p = detail.patient;
-  const tabs = [['records', 'Records', 'records'], ['medicines', 'Medicines', 'pill'], ['reminders', 'Reminders', 'alarm'],
+  const tabs = [['records', 'Records', 'records'], ['shifts', 'Shift notes', 'notebook'], ['medicines', 'Medicines', 'pill'], ['reminders', 'Reminders', 'alarm'],
     ['documents', 'Documents', 'folder'], ...(can('tasks.view') ? [['plan', 'Care plan', 'plan']] : [])];
   const body = h('section', { class: 'mt-6' }, loading());
 
@@ -2344,13 +2347,16 @@ async function patientPage(root, patientId, tab) {
     h('p', { class: 'mb-4' }, h('a', { href: '#/patients', class: 'inline-flex items-center gap-1.5 text-muted hover:text-ink' }, ic('arrowLeft'), 'All patients')),
     h('div', { class: 'grid gap-8 rounded-xl border border-rule bg-white p-6 md:grid-cols-[1fr_auto] md:items-start' },
       h('div', {}, h('div', { class: 'flex items-center gap-4' }, avatar(p, 'h-14 w-14 text-lg'),
-        h('h1', { class: 'text-3xl font-bold tracking-tight' }, p.name)), h('div', { class: 'mt-6' }, facts)),
+        h('h1', { class: 'text-3xl font-bold tracking-tight' }, p.name)), h('div', { class: 'mt-6' }, facts),
+      can('records.export') ? h('div', { class: 'mt-6' }, h('button', { class: buttonClass, onclick: () => exportDialog(p) },
+        ic('download'), 'Export records')) : null),
       ring(detail.adherenceLast7Days, 150)),
     caregiversCard(p, detail.caregivers),
     tabNav, body]));
 
   try {
     if (tab === 'plan') await carePlanTab(body, p);
+    else if (tab === 'shifts') await shiftNotesTab(body, p);
     else if (tab === 'medicines') await medicinesTab(body, p);
     else if (tab === 'reminders') await remindersTab(body, p);
     else if (tab === 'documents') await documentsTab(body, p);
@@ -2379,6 +2385,245 @@ function dateFilters(prefix, values, onApply, extra) {
 
 function hashParams() {
   return Object.fromEntries(new URLSearchParams(location.hash.split('?')[1] || ''));
+}
+
+
+// --- Signed records: exports, shift notes and signatures --------------------------------
+
+const EXPORT_REPORTS = [
+  ['medication', 'Medicines', 'pill', 'For a month: the medication record, with the initials of who gave each dose. For a year: doses and adherence by month.'],
+  ['tasks', 'Care tasks', 'plan', 'Done on time, late and not done, by task and by caregiver.'],
+  ['shift-notes', 'Shift notes', 'notebook', 'Every shift: the date and shift, what the caregiver wrote, and their signature. Shifts with no note are shown.'],
+];
+const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const monthName = (ym) => new Date(`${ym}-01T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+
+/** A group of radio buttons drawn as cards. options: [value, label, help?]. */
+function choiceGroup(name, legend, options, value, onChange) {
+  return h('fieldset', { class: 'space-y-2' }, h('legend', { class: 'mb-2 font-bold' }, legend),
+    h('div', { class: 'grid gap-2' }, options.map(([v, label, help, iconName]) => h('label', {
+      class: 'flex cursor-pointer items-start gap-3 rounded-lg border border-rule px-3 py-2.5 hover:border-sage has-[:checked]:border-sage has-[:checked]:bg-sage-soft' },
+    h('input', { type: 'radio', name, value: v, checked: v === value ? true : null, class: 'mt-1 h-4 w-4 accent-sage',
+      onchange: () => onChange && onChange(v) }),
+    iconName ? h('span', { class: 'mt-0.5 text-sage-dark' }, ic(iconName)) : null,
+    h('span', {}, h('span', { class: 'block font-bold' }, label), help ? h('span', { class: 'block text-sm text-muted' }, help) : null)))));
+}
+
+/** Download a month or a year of a client's medicines, care tasks or shift notes, as a PDF or CSV. */
+function exportDialog(p, report = 'medication', month = thisMonth()) {
+  const dialog = h('dialog', { class: 'w-[min(36rem,calc(100%-2rem))] rounded-2xl bg-white p-0 text-ink shadow-2xl', 'aria-labelledby': 'export-title' });
+  const close = () => { dialog.close(); dialog.remove(); };
+  const year = new Date().getFullYear();
+  const monthInput = h('input', { type: 'month', id: 'export-month', value: month, max: thisMonth(), class: `${inputClass} w-full`, required: true });
+  const yearInput = h('select', { id: 'export-year', class: `${inputClass} w-full` },
+    Array.from({ length: 6 }, (_, i) => year - i).map((y) => h('option', { value: y }, String(y))));
+  const monthBox = h('div', { class: 'flex flex-col gap-1' }, h('label', { for: 'export-month', class: 'text-sm text-muted' }, 'Month'), monthInput);
+  const yearBox = h('div', { class: 'hidden flex-col gap-1' }, h('label', { for: 'export-year', class: 'text-sm text-muted' }, 'Year'), yearInput);
+  const showPeriod = (kind) => { monthBox.classList.toggle('hidden', kind !== 'month'); monthBox.classList.toggle('flex', kind === 'month');
+    yearBox.classList.toggle('hidden', kind !== 'year'); yearBox.classList.toggle('flex', kind === 'year'); };
+  const msg = h('p', { role: 'alert', class: 'min-h-[1.25rem] text-sm text-missed' });
+  const save = h('button', { class: primaryClass }, ic('download'), 'Download');
+  const form = h('form', { class: 'space-y-5 p-6', novalidate: true, onsubmit: async (e) => {
+    e.preventDefault();
+    const data = new FormData(form);
+    const period = data.get('period') === 'year' ? yearInput.value : monthInput.value;
+    if (!/^\d{4}(-\d{2})?$/.test(period)) { msg.textContent = 'Pick a month.'; monthInput.focus(); return; }
+    save.disabled = true;
+    await download(`/admin/patients/${p.id}/exports/${data.get('report')}${query({ period, format: data.get('format') })}`,
+      `${data.get('report')}-${period}.${data.get('format')}`);
+    close();
+  } },
+  h('div', { class: 'flex items-start justify-between gap-4' },
+    h('div', { class: 'flex items-center gap-3' }, iconBadge('download'), h('h2', { id: 'export-title', class: 'text-xl font-bold' }, `Export ${p.name}'s records`)),
+    h('button', { type: 'button', class: 'grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted hover:bg-paper hover:text-ink', 'aria-label': 'Close', onclick: close }, ic('x'))),
+  choiceGroup('report', 'What', EXPORT_REPORTS.map(([v, label, iconName, help]) => [v, label, help, iconName]), report),
+  h('div', { class: 'grid gap-4 sm:grid-cols-2' },
+    choiceGroup('period', 'For', [['month', 'One month'], ['year', 'A whole year']], 'month', showPeriod),
+    h('div', { class: 'flex flex-col justify-end gap-3' }, monthBox, yearBox)),
+  choiceGroup('format', 'As', [['pdf', 'PDF', 'To print, sign or send'], ['csv', 'CSV', 'To open in Excel']], 'pdf'),
+  h('p', { class: 'text-sm text-muted' }, 'Every export is recorded in the access log.'),
+  msg,
+  h('div', { class: 'flex justify-end gap-3' }, h('button', { type: 'button', class: buttonClass, onclick: close }, 'Cancel'), save));
+  dialog.append(form);
+  dialog.addEventListener('cancel', () => setTimeout(() => dialog.remove(), 0));
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+const MOOD_LABEL = { settled: 'Settled', restless: 'Restless', upset: 'Upset', asleep: 'Asleep' };
+
+function signatureCell(name, initials, signature) {
+  return h('div', {},
+    h('div', { class: 'signature text-xl leading-tight' }, signature),
+    h('div', { class: 'mt-1 flex items-center gap-1.5 text-sm text-muted' },
+      h('span', { class: 'rounded border border-sage px-1 text-xs font-bold text-sage-dark' }, initials), name));
+}
+
+/** A month of shift notes: one row per shift, newest first, with the shifts that have no note. */
+async function shiftNotesTab(host, p) {
+  const month = /^\d{4}-\d{2}$/.test(hashParams().month || '') ? hashParams().month : thisMonth();
+  const page = await api(`/admin/patients/${p.id}/shift-notes?month=${month}`);
+  const rows = [...page.notes.map((n) => ({ day: n.day, shift: n.shift, note: n })),
+    ...page.missing.map((m) => ({ day: m.day, shift: m.shift, note: null }))]
+    .sort((a, b) => (b.day + b.shift.start).localeCompare(a.day + a.shift.start) || (a.note && b.note ? b.note.writtenAt.localeCompare(a.note.writtenAt) : 0));
+  const picker = h('input', { type: 'month', id: 'sn-month', value: month, max: thisMonth(), class: inputClass });
+  const filters = h('form', { class: 'flex flex-wrap items-end gap-3', onsubmit: (e) => { e.preventDefault(); if (picker.value) go(`#/patients/${p.id}/shifts?month=${picker.value}`); } },
+    h('div', { class: 'flex flex-col gap-1' }, h('label', { for: 'sn-month', class: 'text-sm text-muted' }, 'Month'), picker),
+    h('button', { class: buttonClass }, ic('filter'), 'Show'));
+  const exportButton = can('records.export') ? h('button', { class: buttonClass, onclick: () => exportDialog(p, 'shift-notes', month) }, ic('download'), 'Export') : null;
+  const late = page.notes.filter((n) => n.late).length;
+  const fixed = page.notes.filter((n) => n.correctedAt).length;
+  const summary = h('p', { class: 'mt-4 text-muted' }, `${monthName(month)}: ${page.notes.length} notes`,
+    page.missing.length ? h('span', { class: 'font-bold text-missed' }, `, ${page.missing.length} ${page.missing.length === 1 ? 'shift' : 'shifts'} with no note`) : '',
+    late ? `, ${late} written late` : '', fixed ? `, ${fixed} corrected` : '', '.');
+  const table = rows.length ? h('div', { class: 'mt-4 overflow-x-auto rounded-lg border border-rule' }, h('table', { class: 'w-full text-left' },
+    h('thead', { class: 'bg-sage-soft text-sm' }, h('tr', {}, ['Date and shift', 'How the client was during the shift', 'Signature', h('span', { class: 'sr-only' }, 'Actions')]
+      .map((c) => h('th', { scope: 'col', class: 'px-4 py-2.5 font-bold' }, c)))),
+    h('tbody', {}, rows.map(({ day, shift, note }) => h('tr', { class: `border-t border-rule align-top ${note ? '' : 'bg-missed/5'}` },
+      h('td', { class: 'whitespace-nowrap px-4 py-3' }, h('div', { class: 'font-bold' }, fmtDate(day)), h('div', { class: 'text-sm text-muted' }, shift.label)),
+      note ? h('td', { class: 'max-w-prose px-4 py-3' },
+        note.mood ? h('span', { class: 'mb-1 inline-block rounded-full bg-paper px-2 text-sm text-muted' }, MOOD_LABEL[note.mood]) : null,
+        h('p', { class: 'whitespace-pre-line' }, note.text),
+        note.correctedAt ? h('p', { class: 'mt-2 text-sm text-due' },
+          `Corrected by ${note.correctedBy.name} on ${fmtDateTime(note.correctedAt)}. Reason: ${note.correctionReason.replace(/[.!?]$/, '')}. The caregiver wrote: “${note.originalText}”`) : null,
+        h('p', { class: `mt-1 text-sm ${note.late ? 'font-bold text-due' : 'text-muted'}` }, `Written at ${fmtDateTime(note.writtenAt)}${note.late ? ' (late)' : ''}`))
+        : h('td', { class: 'px-4 py-3 font-bold text-missed', colspan: 2 }, 'No note written for this shift.'),
+      note ? h('td', { class: 'px-4 py-3' }, signatureCell(note.writtenBy.name, note.initials, note.signature)) : null,
+      h('td', { class: 'px-4 py-3 text-right' }, note && can('shiftnotes.correct')
+        ? h('button', { class: `${linkActionClass} text-muted`, onclick: () => correctNoteDialog(note, p) }, ic('pen'), 'Correct') : null))))))
+    : h('p', { class: 'py-10 text-muted' }, 'No shifts in this month yet.');
+  host.replaceChildren(h('div', { class: 'flex flex-wrap items-end justify-between gap-4' }, filters, exportButton), summary, table,
+    h('p', { class: 'mt-3 text-sm text-muted' }, 'Caregivers write one note for each shift in the app, signed with their initials. A note written more than 2 hours after its shift ended is marked late.'));
+}
+
+function correctNoteDialog(note, p) {
+  const dialog = h('dialog', { class: 'w-[min(36rem,calc(100%-2rem))] rounded-2xl bg-white p-0 text-ink shadow-2xl', 'aria-labelledby': 'fix-title' });
+  const close = () => { dialog.close(); dialog.remove(); };
+  const text = h('textarea', { id: 'fix-text', rows: 6, maxlength: 2000, class: `${inputClass} w-full` });
+  text.value = note.text;
+  const reason = h('input', { id: 'fix-reason', maxlength: 200, class: `${inputClass} w-full`, placeholder: 'For example: checked against the door alarm log' });
+  const msg = h('p', { role: 'alert', class: 'min-h-[1.25rem] text-sm text-missed' });
+  dialog.append(h('form', { class: 'space-y-4 p-6', novalidate: true, onsubmit: async (e) => {
+    e.preventDefault();
+    if (!reason.value.trim()) { msg.textContent = 'Say why you are correcting it.'; reason.focus(); return; }
+    try {
+      await api(`/admin/shift-notes/${note.id}`, { method: 'PATCH', body: { text: text.value, reason: reason.value } });
+      close(); toast(`Corrected. ${note.writtenBy.name} has been told, and the original words are kept.`); render();
+    } catch (err) { msg.textContent = Object.values(err.fields || {})[0] || err.message; }
+  } },
+  h('div', { class: 'flex items-center gap-3' }, iconBadge('pen'), h('h2', { id: 'fix-title', class: 'text-xl font-bold' }, 'Correct a shift note')),
+  h('p', { class: 'text-muted' }, `${note.writtenBy.name}'s note about ${p.name}, ${fmtDate(note.day)}, ${note.shift.label}. Their own words stay on the record and on exports, with your reason.`),
+  h('div', { class: 'flex flex-col gap-1' }, h('label', { for: 'fix-text', class: 'font-bold' }, 'Corrected note'), text),
+  h('div', { class: 'flex flex-col gap-1' }, h('label', { for: 'fix-reason', class: 'font-bold' }, 'Reason'), reason),
+  msg,
+  h('div', { class: 'flex justify-end gap-3' }, h('button', { type: 'button', class: buttonClass, onclick: close }, 'Cancel'),
+    h('button', { class: primaryClass }, ic('check'), 'Save correction'))));
+  dialog.addEventListener('cancel', () => setTimeout(() => dialog.remove(), 0));
+  document.body.append(dialog);
+  dialog.showModal();
+  reason.focus();
+}
+
+/** Initials and signature: set once by the person; after that only a supervisor or manager changes them. */
+function signatureDialog({ title, intro, initials, signature, warning, okLabel, save }) {
+  const dialog = h('dialog', { class: 'w-[min(30rem,calc(100%-2rem))] rounded-2xl bg-white p-0 text-ink shadow-2xl', 'aria-labelledby': 'sig-title' });
+  const close = () => { dialog.close(); dialog.remove(); };
+  const ini = h('input', { id: 'sig-initials', value: initials || '', maxlength: 4, autocomplete: 'off', class: `${inputClass} w-28 text-lg font-bold uppercase` });
+  const sig = h('input', { id: 'sig-text', value: signature || '', maxlength: 60, autocomplete: 'off', class: `${inputClass} w-full` });
+  const preview = h('div', { class: 'signature min-h-[2.5rem] text-3xl', 'aria-live': 'polite' }, signature || '');
+  sig.addEventListener('input', () => { preview.textContent = sig.value; });
+  const msg = h('p', { role: 'alert', class: 'min-h-[1.25rem] text-sm text-missed' });
+  dialog.append(h('form', { class: 'space-y-4 p-6', novalidate: true, onsubmit: async (e) => {
+    e.preventDefault();
+    if (!/^[A-Za-z]{1,4}$/.test(ini.value.trim())) { msg.textContent = 'Initials: 1 to 4 letters, A to Z.'; ini.focus(); return; }
+    if (sig.value.trim().length < 2) { msg.textContent = 'Type the signature.'; sig.focus(); return; }
+    try { await save(ini.value.trim().toUpperCase(), sig.value.trim()); close(); render(); }
+    catch (err) { msg.textContent = [err.message, ...Object.values(err.fields || {})].join(' '); }
+  } },
+  h('div', { class: 'flex items-center gap-3' }, iconBadge('pen'), h('h2', { id: 'sig-title', class: 'text-xl font-bold' }, title)),
+  h('p', { class: 'text-muted' }, intro),
+  h('div', { class: 'flex flex-col gap-1' }, h('label', { for: 'sig-initials', class: 'font-bold' }, 'Initials'), ini,
+    h('span', { class: 'text-sm text-muted' }, 'Unique in the company: when two names match, the second gets an extra letter.')),
+  h('div', { class: 'flex flex-col gap-1' }, h('label', { for: 'sig-text', class: 'font-bold' }, 'Signature'), sig),
+  h('div', { class: 'rounded-lg border border-dashed border-rule px-4 py-2' }, preview),
+  warning ? h('p', { class: 'rounded-md bg-due/10 px-3 py-2 text-sm' }, warning) : null,
+  msg,
+  h('div', { class: 'flex justify-end gap-3' }, h('button', { type: 'button', class: buttonClass, onclick: close }, 'Cancel'),
+    h('button', { class: primaryClass }, ic('check'), okLabel))));
+  dialog.addEventListener('cancel', () => setTimeout(() => dialog.remove(), 0));
+  document.body.append(dialog);
+  dialog.showModal();
+  ini.focus();
+}
+
+function signatureSection(u, self) {
+  if (u.role === 'patient' || u.role === 'pending') return null;
+  const set = Boolean(u.signatureSetAt);
+  let action = null;
+  if (self && !set) {
+    action = h('button', { class: buttonClass, onclick: async () => {
+      const mine = await api('/me/signature');
+      signatureDialog({ title: 'Set your signature', okLabel: 'Save my signature',
+        intro: 'Medicine records, care tasks and shift notes you sign show these initials and this signature.',
+        initials: mine.initials, signature: u.name,
+        warning: 'You can set this only once. After that, only your manager can change it.',
+        save: async (initials, signature) => { await api('/me/signature', { method: 'PUT', body: { initials, signature } }); toast('Your signature is saved.'); } });
+    } }, ic('pen'), 'Set my signature');
+  } else if (!self && can('shiftnotes.correct')) {
+    action = h('button', { class: buttonClass, onclick: () => signatureDialog({ title: `Change ${u.name}'s signature`, okLabel: 'Save',
+      intro: `Records ${u.name} already signed keep the old signature. ${u.name} is told about the change.`,
+      initials: u.initials, signature: u.signature || u.name,
+      save: async (initials, signature) => { await api(`/admin/users/${u.id}/signature`, { method: 'PUT', body: { initials, signature } }); toast(`${u.name}'s signature is changed, and they have been told.`); } }) },
+    ic('pen'), set ? 'Change' : 'Set for them');
+  }
+  return h('section', { class: 'mt-10' }, sectionTitle('pen', 'Signature', action),
+    set ? h('div', { class: 'mt-4 flex flex-wrap items-center gap-6' },
+      h('span', { class: 'rounded border-2 border-sage px-2 py-0.5 text-lg font-bold text-sage-dark' }, u.initials),
+      h('span', { class: 'signature text-3xl' }, u.signature),
+      h('span', { class: 'text-sm text-muted' }, `Set on ${new Date(u.signatureSetAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}. ${self ? 'Only your manager can change it.' : 'Only a supervisor or manager can change it.'}`))
+      : h('p', { class: 'mt-4 text-muted' }, self ? 'Not set yet. Set it before you sign records.'
+        : `Not set yet. ${u.name} is asked to set it before signing their first record in the app.`));
+}
+
+/** The company's care shifts: caregivers write one note per shift. */
+function shiftsSection(c) {
+  const rows = h('div', { class: 'space-y-3' });
+  const label = (start, end) => {
+    const fmt = (t) => { if (!t) return '?'; const [hh, mm] = t.split(':').map(Number); const h12 = hh % 12 || 12;
+      return `${h12}${mm ? `:${String(mm).padStart(2, '0')}` : ''} ${hh < 12 ? 'am' : 'pm'}`; };
+    return `${fmt(start)} to ${fmt(end)}${end && start && end <= start ? ', overnight' : ''}`;
+  };
+  const addRow = (shift) => {
+    const start = h('input', { type: 'time', step: 60, value: shift.start, required: true, 'aria-label': 'Starts', class: inputClass });
+    const end = h('input', { type: 'time', step: 60, value: shift.end, required: true, 'aria-label': 'Ends', class: inputClass });
+    const text = h('span', { class: 'text-sm text-muted' }, label(shift.start, shift.end));
+    const update = () => { text.textContent = label(start.value, end.value); };
+    start.addEventListener('input', update); end.addEventListener('input', update);
+    const row = h('div', { class: 'flex flex-wrap items-center gap-3' }, start, h('span', { class: 'text-muted' }, 'to'), end, text,
+      can('company.settings') ? h('button', { type: 'button', class: `${linkActionClass} text-muted`, 'aria-label': 'Remove this shift',
+        onclick: () => { if (rows.children.length > 1) row.remove(); else toast('Keep at least one shift.'); } }, ic('trash')) : null);
+    row.read = () => ({ start: start.value, end: end.value });
+    rows.append(row);
+  };
+  (c.shifts.length ? c.shifts : [{ start: '07:00', end: '15:00' }]).forEach(addRow);
+  const msg = h('p', { role: 'alert', class: 'min-h-[1.25rem] text-sm text-missed' });
+  const form = h('form', { class: 'mt-4 max-w-xl space-y-4', novalidate: true, onsubmit: async (e) => {
+    e.preventDefault();
+    const shifts = [...rows.children].map((r) => r.read());
+    if (shifts.some((s) => !s.start || !s.end)) { msg.textContent = 'Fill in every start and end time.'; return; }
+    try {
+      const saved = await api(`/admin/organizations/${c.id}`, { method: 'PATCH', body: { shifts } });
+      toast(`Saved: ${saved.shifts.map((s) => label(s.start, s.end)).join('; ')}.`); render();
+    } catch (err) { msg.textContent = Object.values(err.fields || {})[0] || err.message; }
+  } }, rows,
+  can('company.settings') ? h('button', { type: 'button', class: `${linkActionClass}`, onclick: () => { if (rows.children.length < 6) addRow({ start: '', end: '' }); else toast('Up to 6 shifts.'); } }, ic('plus'), 'Add a shift') : null,
+  msg,
+  can('company.settings') ? h('button', { class: primaryClass }, ic('check'), 'Save shifts') : null);
+  if (!can('company.settings')) form.querySelectorAll('input').forEach((i) => { i.disabled = true; });
+  return h('section', { class: 'rounded-lg border border-rule bg-white p-6', 'aria-labelledby': 'shifts-title' },
+    h('h2', { id: 'shifts-title', class: 'flex items-center gap-2.5 text-xl font-bold' }, ic('notebook', 'h-5 w-5 text-sage-dark'), 'Care shifts'),
+    h('p', { class: 'mt-1 max-w-prose text-muted' }, 'Caregivers write one signed note about each client for every shift. A shift that ends at or before its start runs overnight.'),
+    form);
 }
 
 async function recordsTab(host, p) {
@@ -2807,7 +3052,7 @@ async function render({ quiet = false } = {}) {
   if (!quiet) checkNotifications();
   try {
     const profile = /^\/people\/([0-9a-f-]{36})$/i.exec(path);
-    const patient = /^\/patients\/([0-9a-f-]{36})(?:\/(records|medicines|reminders|documents|plan))?$/i.exec(path);
+    const patient = /^\/patients\/([0-9a-f-]{36})(?:\/(records|shifts|medicines|reminders|documents|plan))?$/i.exec(path);
     const caregiver = /^\/caregivers\/([0-9a-f-]{36})$/i.exec(path);
     if (path === '/overview') await overviewPage(root);
     else if (path === '/patients') await peoplePage(root, { role: 'patient', title: 'Patients', route: '#/patients' });

@@ -232,3 +232,31 @@ default). Permissions: `tasks.view`, `tasks.complete`.
   password reset 3 per hour per email.
 - All date-times leave the API as UTC with milliseconds and `Z`.
 - Access tokens last 15 minutes and refresh tokens 30 days.
+
+## 5. Signed care records (for the app)
+
+**Signature, once.** `GET /me/signature` → `{ initials, signature, locked, setAt }`. Before it is
+set, `initials` is the suggestion (unique in the company, e.g. `SRI` when `SR` is taken) and
+`signature` is `null`. Ask for it before the first signed record:
+`PUT /me/signature { initials, signature }` (1-4 letters; 2-60 characters). After that it is
+locked (409 `signature_locked`); only a supervisor changes it. Taken initials: 409
+`initials_taken` with a suggestion in `error.fields.initials`. Giving a dose or writing a
+shift note without one: 409 `signature_needed`, so show the signature screen then.
+
+**Doses given by caregivers** (`medicines.give`, caregivers linked to the patient):
+`POST /reminders/{id}/give` → 204 ("Given"), `POST /reminders/{id}/refuse { reason }` → 204
+("Refused"; 409 `already_taken` if it was given). Up to 60 minutes early, like the patient's own
+buttons (422 `not_due`). The patient's own "I took it" and "Skip" are unchanged.
+
+**Shift notes** (`shiftnotes.write`):
+- At the start of a shift: `GET /patients/{id}/shift-notes/handover` →
+  `{ shifts: [{start, end, label}], currentDay, currentShift, lastNote, thisShift: [...] }`.
+  Show `lastNote` ("How Bob was during the last shift") so the next caregiver knows.
+- Write: `POST /patients/{id}/shift-notes { shiftStart: "07:00", text, mood? }` → 201 note.
+  `mood` is optional: `settled | restless | upset | asleep`. `day` defaults to the shift
+  happening now; send it only for an earlier shift (up to 7 days back). The server saves the
+  time; more than 2 hours after the shift ended the note is `late: true`.
+- A note is never edited by its author. Corrections come from a supervisor and arrive as a
+  notification ("Your shift note was corrected"); the note then has `correctedBy`,
+  `correctionReason` and `originalText`.
+- `GET /patients/{id}/shift-notes?from=&to=` lists them (default the last 7 days).

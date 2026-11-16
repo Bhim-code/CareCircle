@@ -14,6 +14,7 @@ from app.api.routes import (
     branding,
     auth,
     care_links,
+    care_records,
     entries,
     health,
     health_records,
@@ -91,7 +92,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                    health_records.router, entries.router, entries.files_router, admin.router,
                    people.router, people.files_router, health_records.files_router,
                    tasks.router, tasks.admin_router, medicines.admin_router, branding.router,
-                   notifications.router):
+                   notifications.router, care_records.router, care_records.admin_router):
         app.include_router(router)
     return app
 
