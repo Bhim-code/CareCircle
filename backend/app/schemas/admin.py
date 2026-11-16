@@ -36,6 +36,7 @@ class CompanyOut(CompanyRef):
     patients: int
     caregivers: int
     supervisors: int
+    managers: int = 0
     # A dose not confirmed this many minutes after its time is missed; caregivers are alerted.
     missed_dose_after_minutes: int
     # Supervisors are alerted this many minutes after the caregivers if still not confirmed.
@@ -185,6 +186,9 @@ class PersonCreateIn(ProfileFields):
                                             pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
     # null = waiting for a role
     role_id: uuid.UUID | None = None
+    # Platform owner only: the company they belong to (e.g. a new company's first manager).
+    # Everyone else creates people in their own company.
+    organization_id: uuid.UUID | None = None
 
 
 class PersonUpdateIn(ProfileFields):

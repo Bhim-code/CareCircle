@@ -70,13 +70,13 @@ def test_only_role_permissions_can_be_removed(client, team):
     assert _put(client, sue, sam, [], ["fly.to.moon"]).status_code == 422
 
 
-def test_only_an_admin_changes_a_supervisors_permissions(client, team):
+def test_only_a_manager_changes_a_supervisors_permissions(client, team):
     sue, adm, sam = team
     rita = staff(client, "supervisor", "Rita")  # same company as Sue
     refused = _put(client, sue, rita, [], ["records.export"])
-    assert refused.status_code == 403 and "Only an admin" in refused.json()["error"]["message"]
+    assert refused.status_code == 403 and "Only a manager" in refused.json()["error"]["message"]
     assert client.get(f"/admin/users/{rita.id}", headers=sue.auth).json()["permissionsLockedReason"].startswith(
-        "Only an admin")
+        "Only a manager")
     done = _put(client, adm, rita, [], ["records.export"])
     assert done.status_code == 200 and "records.export" not in done.json()["effectivePermissions"]
     rita = sign_in(client, rita.email)

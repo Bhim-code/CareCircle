@@ -61,7 +61,7 @@ def sign_in(client: TestClient, email: str, password: str = PASSWORD) -> Person:
 
 def staff(client: TestClient, role: str, name: str | None = None,
           organization: str | None = "Harbour Care") -> Person:
-    """Admins are global; supervisors get a company (created if needed)."""
+    """The platform owner (admin) is global; managers and supervisors get a company (created if needed)."""
     from sqlalchemy import func, select
     from sqlalchemy.orm import Session
 
@@ -71,7 +71,7 @@ def staff(client: TestClient, role: str, name: str | None = None,
 
     name = name or role.title()
     email = f"{role}.{name.lower().replace(' ', '.')}@test.example"
-    org = organization if role == "supervisor" else None
+    org = organization if role in ("supervisor", "manager") else None
     if org:
         with Session(get_engine()) as db:
             exists = db.scalar(select(Organization.id).where(func.lower(Organization.name) == org.lower()))

@@ -51,10 +51,17 @@ def revoked_permission_codes(db: Session, user_id: uuid.UUID) -> set[str]:
                           .where(UserPermissionRevocation.user_id == user_id)))
 
 
+# The platform owner has every permission everywhere; a manager every permission in their
+# own company (where they may act is limited by company, elsewhere).
+ALL_PERMISSIONS = ("admin", "manager")
+# Who may change supervisors' and managers' roles and permissions.
+RUNS_SUPERVISORS = ("admin", "manager")
+
+
 def effective_permissions(db: Session, user: User) -> set[str]:
     if user.role == "pending" or not user.is_active:
         return set()
-    if user.role == "admin":
+    if user.role in ALL_PERMISSIONS:
         return set(PERMISSIONS)
     return ((role_permission_codes(db, user.role_id) | extra_permission_codes(db, user.id))
             - revoked_permission_codes(db, user.id))
@@ -78,20 +85,21 @@ def _panel_only_for_staff(kind: str, codes: set[str]) -> None:
 
 def _not_self(actor: User, target: User, what: str) -> None:
     if actor.id == target.id:
-        raise ApiError(403, f"You cannot change your own {what}. Ask another supervisor or an admin.",
+        raise ApiError(403, f"You cannot change your own {what}. Ask your manager.",
                        code="not_self")
 
 
 def _keeps_a_supervisor(db: Session, target: User) -> None:
-    """Refuse if target is the last active supervisor of their company."""
-    if target.role != "supervisor" or not target.is_active:
+    """Refuse if target is the last active supervisor or manager of their company: someone
+    must still be able to run it from the admin panel."""
+    if target.role not in ("supervisor", "manager") or not target.is_active:
         return
     others = db.scalar(select(func.count()).where(
-        User.role == "supervisor", User.is_active.is_(True), User.id != target.id,
+        User.role.in_(("supervisor", "manager")), User.is_active.is_(True), User.id != target.id,
         User.organization_id.is_not_distinct_from(target.organization_id)))
     if not others:
-        raise ApiError(409, "This is the last active supervisor. Make someone else a supervisor first.",
-                       code="last_supervisor")
+        raise ApiError(409, "This is the last active supervisor or manager of the company. "
+                            "Make someone else a supervisor or manager first.", code="last_supervisor")
 
 
 def _role_info(db: Session, role_id: uuid.UUID | None) -> dict | None:
@@ -103,15 +111,19 @@ def assign_role(db: Session, actor: User, target: User, role: Role) -> None:
     """Give someone a role. Changing kind ends care links that no longer fit and signs them out."""
     _not_self(actor, target, "role")
     if role.kind == "admin" and actor.role != "admin":
-        raise ApiError(403, "Only an admin can give the admin role.")
+        raise ApiError(403, "Only the platform owner can make someone a platform owner.")
+    if (role.kind in ("supervisor", "manager") or target.role in ("supervisor", "manager")) \
+            and actor.role not in RUNS_SUPERVISORS:
+        raise ApiError(403, "Only a manager can make someone a supervisor or manager, "
+                            "or change a supervisor's role.", code="not_allowed")
     if target.role_id == role.id:
         return
     old_kind = target.role
-    if old_kind == "supervisor" and role.kind != "supervisor":
+    if old_kind in ("supervisor", "manager") and role.kind not in ("supervisor", "manager"):
         _keeps_a_supervisor(db, target)
-    if role.kind == "supervisor" and target.organization_id is None:
+    if role.kind in ("supervisor", "manager") and target.organization_id is None:
         if actor.organization_id is None:
-            raise ApiError(422, "Put this person in a company before making them a supervisor.",
+            raise ApiError(422, f"Put this person in a company before making them a {role.kind}.",
                            fields={"roleId": "No company yet."})
         target.organization_id = actor.organization_id
     if role.kind == "admin":
@@ -139,11 +151,13 @@ def may_manage_permissions_of(actor: User, target: User) -> str | None:
     if actor.id == target.id:
         return "You cannot change your own permissions. Ask another supervisor or an admin."
     if target.role == "admin":
-        return "Admins always have every permission."
+        return "The platform owner always has every permission."
+    if target.role == "manager":
+        return "Managers always have every permission in their company."
     if target.role == "pending":
         return "Give this person a role first."
-    if target.role == "supervisor" and actor.role != "admin":
-        return "Only an admin can change a supervisor's permissions."
+    if target.role == "supervisor" and actor.role not in RUNS_SUPERVISORS:
+        return "Only a manager can change a supervisor's permissions."
     return None
 
 
@@ -209,10 +223,14 @@ def set_active(db: Session, actor: User, target: User, active: bool) -> None:
 
 def set_role_permissions(db: Session, actor: User, role: Role, codes: set[str]) -> None:
     """Change what a role can do. Not your own role (that would change your own permissions)."""
-    if role.kind == "admin":
-        raise ApiError(403, "The admin role always has every permission.")
+    if role.kind in ALL_PERMISSIONS:
+        raise ApiError(403, "This role always has every permission.")
+    # Roles are shared by every company, so only the platform owner changes supervisor
+    # roles; a manager changes what one of their supervisors may do on People.
     if role.kind == "supervisor" and actor.role != "admin":
-        raise ApiError(403, "Only an admin can change what supervisor roles may do.", code="not_allowed")
+        raise ApiError(403, "Supervisor roles are shared by every company, so only the platform owner "
+                            "changes them. Change one supervisor's permissions on People instead.",
+                       code="not_allowed")
     if actor.role_id == role.id:
         raise ApiError(403, "You cannot change the permissions of your own role.", code="not_self")
     unknown = codes - set(PERMISSIONS)

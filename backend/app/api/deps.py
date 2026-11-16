@@ -87,5 +87,5 @@ def require_roles(*roles: str) -> Callable[..., CurrentUser]:
 patient_only = require_roles("patient")
 caregiver_only = require_roles("caregiver")
 patient_or_caregiver = require_roles("patient", "caregiver")
-staff_only = require_roles("admin", "supervisor")
+staff_only = require_roles("admin", "manager", "supervisor")
 admin_only = require_roles("admin")

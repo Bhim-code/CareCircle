@@ -10,9 +10,10 @@ Creates one company, Harbour Home Care (password for every account: demo1234):
 
     patients    ana@ and bob@demo.carecircle.test
     caregiver   sam@demo.carecircle.test     (looks after Ana)
-    supervisor  sue@demo.carecircle.test     (admin panel: full control of the company)
+    supervisor  sue@demo.carecircle.test     (admin panel: runs the care team)
+    manager     mia@demo.carecircle.test     (admin panel: runs the company, incl. supervisors)
     waiting     pat@ and carl@demo.carecircle.test  (signed up, waiting for a role)
-    admin       al@demo.carecircle.test      (admin panel, platform administrator)
+    owner       al@demo.carecircle.test      (admin panel: platform owner, every company)
 and two weeks of medicines, reminders (some missed), documents and records.
 Never run this against a database with real people in it.
 """
@@ -121,7 +122,8 @@ def seed() -> None:
         bob = _user(db, "Bob Fisher", "patient", password_hash, harbour)
         sam = _user(db, "Sam Caregiver", "caregiver", password_hash, harbour)
         sue = _user(db, "Sue Supervisor", "supervisor", password_hash, harbour)
-        _user(db, "Al Admin", "admin", password_hash)
+        _user(db, "Mia Manager", "manager", password_hash, harbour)
+        _user(db, "Al Admin", "admin", password_hash)  # the platform owner
         # Two people who signed up in the app and wait for Sue to assign a role.
         for name, asked in (("Pat Newman", "patient"), ("Carl Brooks", "caregiver")):
             pending = _user(db, name, "pending", password_hash, harbour)
