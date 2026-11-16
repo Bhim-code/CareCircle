@@ -33,6 +33,8 @@ class CompanyRef(CamelModel):
 
 
 class CompanyOut(CompanyRef):
+    # "company" (made by the platform owner) or "family" (a family group made at sign-up).
+    kind: str = "company"
     patients: int
     caregivers: int
     supervisors: int

@@ -86,6 +86,11 @@ Staff accounts are never made by sign-up: with `app.cli`, or in the admin panel.
 | Manager | One company | Everything in that company, including creating supervisors and managers and changing supervisors' roles and permissions |
 | Supervisor | One company | Run the care team: people, patients and caregivers, assigning caregivers, care plans |
 
+A **family group** is a company made by a family member at sign-up (`organizations.kind =
+"family"`), with the signer as its manager. Family names may repeat; company names may not.
+Escalated missed-dose and care-task alerts go to a company's supervisors, or to its managers
+when it has no supervisor (as in a family group).
+
 **Roles and permissions.** People who sign up wait with role "pending" until a
 supervisor gives them a role in the admin panel (People page). Supervisors can create,
 edit and turn off people, assign patient and caregiver roles, give a person extra
@@ -125,7 +130,7 @@ The full list with request and response shapes is at http://localhost:8000/docs.
 
 | Area | Endpoints |
 |---|---|
-| Sign-in | `POST /auth/sign-up`, `/auth/sign-in`, `/auth/refresh`, `/auth/sign-out`, `/auth/password-reset`, `/auth/password-reset/confirm` |
+| Sign-in | `POST /auth/sign-up`, `/auth/sign-in`, `/auth/refresh`, `/auth/sign-out`, `/auth/password-reset`, `/auth/password-reset/confirm`. Family sign-up: `POST /auth/sign-up` with `"accountType": "family"` and `"familyName"` (up to 80 characters, no `role`) creates a family group and makes the signer its **manager**, who runs it in the admin panel; they get an email saying so. |
 | Notifications | `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all` (permission changes, for the person and their supervisors; missed doses, for the company's supervisors) |
 | Live updates | `WS /notifications/live`: send `{"token": "<access token>"}` first; the server answers `{"type": "ready"}`, then `{"type": "changed", "topics": [...]}` the moment something is saved (`notification`, `doses`, `tasks`, `records`, `people`, `roles`, `company`; announced automatically for every saved row, see `app/services/live.py`; the access log and sign-ins are not announced), and `{"type": "ping"}` every 25 seconds. Close code 4401 = sign in again (refresh the token and reconnect), 4429 = too many open tabs. Built on PostgreSQL LISTEN/NOTIFY, so it also hears the jobs program; no extra service. Turn off with `LIVE_NOTIFICATIONS=false`. |
 | Emails | Missed doses, care tasks not done, password resets, new accounts and caregiver invitations. Each has a designed HTML part and a plain-text part, made in `app/services/emails.py` (one layout for all; no health information, names escaped). Sent through SMTP (`SMTP_*` in `.env`, e.g. Gmail with an App Password); with no `SMTP_HOST` they are written to the log. `ADMIN_PANEL_URL` is where supervisors' email buttons point. |

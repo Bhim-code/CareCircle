@@ -1874,7 +1874,8 @@ async function companiesPage(root) {
     h('tbody', {}, companies.map((c) => h('tr', { class: 'border-t border-rule' },
       h('td', { class: 'py-3 pr-4 font-bold' }, h('span', { class: 'flex items-center gap-3' },
         c.logoUri ? h('img', { src: photoSrc(c.logoUri), alt: '', class: 'h-8 w-8 rounded object-contain' })
-          : h('span', { 'aria-hidden': 'true', class: 'h-8 w-8 rounded bg-sage-soft' }), c.name)),
+          : h('span', { 'aria-hidden': 'true', class: 'h-8 w-8 rounded bg-sage-soft' }), c.name,
+        c.kind === 'family' ? h('span', { class: 'rounded-full bg-paper px-2 py-0.5 text-xs font-bold text-muted', title: 'Made by a family member at sign-up, who runs it as its manager.' }, 'Family') : null)),
       h('td', { class: 'py-3 pr-4' }, c.managers ? c.managers : h('span', { class: 'font-bold text-due' }, 'None yet')),
       h('td', { class: 'py-3 pr-4' }, c.supervisors),
       h('td', { class: 'py-3 pr-4' }, c.caregivers),

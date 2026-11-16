@@ -267,7 +267,7 @@ def _companies_out(db: Session, orgs: list[Organization]) -> list[CompanyOut]:
         select(User.organization_id, User.role, func.count())
         .where(User.organization_id.in_([o.id for o in orgs]), User.is_active.is_(True))
         .group_by(User.organization_id, User.role))}
-    return [CompanyOut(id=o.id, name=o.name, created_at=o.created_at,
+    return [CompanyOut(id=o.id, name=o.name, kind=o.kind, created_at=o.created_at,
                        patients=counts.get((o.id, "patient"), 0),
                        caregivers=counts.get((o.id, "caregiver"), 0),
                        supervisors=counts.get((o.id, "supervisor"), 0),

@@ -32,6 +32,10 @@ class SignUpIn(CamelModel):
     role: Literal["patient", "caregiver"] | None = None
     # Optional addition to the contract: the phone's time zone, for reminder times.
     timezone: TimeZoneName = "UTC"
+    # "family": a family member creates a family group named familyName and runs it as its
+    # manager, from the admin panel (not the app). No role is asked for then.
+    account_type: Literal["person", "family"] = "person"
+    family_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] | None = None
 
 
 class SignInIn(CamelModel):

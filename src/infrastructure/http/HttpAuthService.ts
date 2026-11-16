@@ -98,7 +98,7 @@ export class HttpAuthService implements IAuthService {
   }
 
   /**
-   * The signer of a family group is its supervisor, and supervisors use the admin page. start()
+   * The signer of a family group is its manager, and managers use the admin page. start()
    * ends that session on the server and refuses it as a staff account: for a family sign-up
    * that is the expected outcome, not an error. Any other answer (the backend giving the
    * account a role this app can use) carries on as a normal sign-up.
@@ -224,7 +224,7 @@ export class HttpAuthService implements IAuthService {
     ) {
       return new AuthError('profile_unavailable');
     }
-    if (dto.role === 'admin' || dto.role === 'supervisor') return new AuthError('staff_account');
+    if (isStaffRole(dto.role)) return new AuthError('staff_account');
     // Waiting for a supervisor: the person is signed in, but the app shows only the waiting screen.
     if (dto.role !== 'pending' && !isRole(dto.role)) return new AuthError('profile_unavailable');
     const permissions = readPermissions(dto.permissions);
@@ -250,10 +250,15 @@ export class HttpAuthService implements IAuthService {
   }
 }
 
+/** Accounts for the admin page, not the app: the platform owner, managers and supervisors. */
+export function isStaffRole(role: unknown): boolean {
+  return role === 'admin' || role === 'manager' || role === 'supervisor';
+}
+
 /**
- * What POST /auth/sign-up is sent. PROVISIONAL for a family sign-up: the backend's family
- * endpoint is not built yet, so `accountType` and `familyName` are the app's best guess at its
- * shape. Change them here, in this one place, once the real contract is known.
+ * What POST /auth/sign-up is sent. A family sign-up sends `accountType: 'family'` and
+ * `familyName`: the backend creates the family group and makes the signer its manager, an
+ * admin-page account, so the app reports the group as created instead of signing in.
  */
 export function buildSignUpBody(input: SignUpInput, timezone: string | undefined): Record<string, unknown> {
   return {

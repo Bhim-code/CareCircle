@@ -229,3 +229,20 @@ def notification(name: str, title: str, body: str, staff: bool, company: str | N
         button=("Open your notifications", admin_link("/notifications")) if staff else None,
         why="You get this because something changed in CareCircle that concerns you or your team.",
         company=company)
+
+
+def family_created(name: str, family: str) -> Email:
+    """After a family sign-up: where to run the family group."""
+    return render(
+        subject=f"Your CareCircle family group, {family}, is ready",
+        preview="Sign in to the CareCircle admin page to add the person you care for.",
+        title=f"{family} is ready",
+        greeting=f"Hello {name},",
+        paragraphs=[f"You created the family group {family} on CareCircle, and you are its manager.",
+                    "Sign in to the CareCircle admin page with this email and your password. There you "
+                    "add the person you care for, give them their medicines and care plan, and choose "
+                    "who looks after them. They and their caregivers then use the CareCircle app."],
+        button=("Open the admin page", admin_link("/overview")),
+        why="You get this because a family group was created with this email address. "
+            "If it was not you, ignore this email.",
+        company=family)
