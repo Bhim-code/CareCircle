@@ -129,3 +129,6 @@ html.dark .switch:not([aria-checked="true"])::after { background: rgb(var(--c-mu
 @media (prefers-reduced-motion: reduce) {
   *, .ring-arc { transition: none !important; animation: none !important; }
 }
+
+/* A typed signature, shown in a handwriting face the device already has. */
+.signature { font-family: "Segoe Script", "Bradley Hand", "Snell Roundhand", "Brush Script MT", cursive; color: rgb(var(--c-sage-dark)); }
