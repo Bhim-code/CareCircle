@@ -872,6 +872,105 @@ function roleSelect(u, roles, onDone) {
 
 // ---------------------------------------------------------------- pages
 
+// --- Pages anyone can open: forgot password, and choosing a password from an email link -----
+
+/** The frame of the signed-out pages: logo, theme button and one card. */
+function publicFrame(...card) {
+  return h('main', { id: 'main', class: 'relative grid min-h-screen place-items-center px-4 py-10' },
+    h('div', { class: 'absolute right-4 top-4' }, themeControl('hover:bg-white')),
+    h('div', { class: 'w-full max-w-md' },
+      h('div', { class: 'mb-6 flex justify-center' }, brandLogo()),
+      h('div', { class: 'rounded-xl border border-rule bg-white p-8 shadow-[0_1px_2px_rgba(28,36,51,0.06)]' }, ...card)));
+}
+
+async function postPublic(path, body) {
+  let res;
+  try {
+    res = await fetch(`${API}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  } catch { throw new Error(`Cannot reach CareCircle right now. Check your internet connection and try again.`); }
+  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
+}
+
+function forgotPasswordPage() {
+  const email = h('input', { id: 'fp-email', type: 'email', required: true, autocomplete: 'username', class: `${inputClass} w-full` });
+  const message = h('p', { role: 'alert', class: 'min-h-[1.5rem] text-sm text-missed' });
+  const submit = h('button', { type: 'submit', class: `${primaryClass} w-full py-2.5` }, 'Send me a link');
+  const card = h('div', {});
+  const form = h('form', { class: 'mt-6 space-y-4', novalidate: true, onsubmit: async (e) => {
+    e.preventDefault();
+    message.textContent = '';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.value.trim())) { message.textContent = 'Enter the email you sign in with.'; email.focus(); return; }
+    submit.disabled = true;
+    try {
+      await postPublic('/auth/password-reset', { email: email.value.trim() });
+      // The same answer whether or not the account exists, like the server.
+      card.replaceChildren(
+        h('h1', { class: 'text-2xl font-bold tracking-tight' }, 'Check your email'),
+        h('p', { class: 'mt-3 text-muted' }, `If ${email.value.trim()} has a CareCircle account, we have sent it a link to choose a new password. The link works for 30 minutes. Check your spam folder if it does not arrive.`),
+        h('p', { class: 'mt-6' }, h('a', { href: '#/sign-in', class: 'text-sage-dark underline underline-offset-2' }, 'Back to sign in')));
+    } catch (err) { message.textContent = err.message; submit.disabled = false; }
+  } },
+  h('div', { class: 'space-y-1' }, h('label', { for: 'fp-email', class: 'font-bold' }, 'Email'), email),
+  message, submit,
+  h('p', { class: 'text-center text-sm' }, h('a', { href: '#/sign-in', class: 'text-sage-dark underline underline-offset-2' }, 'Back to sign in')));
+  card.append(h('h1', { class: 'text-2xl font-bold tracking-tight' }, 'Forgot your password?'),
+    h('p', { class: 'mt-2 text-muted' }, 'Enter the email you sign in with, for the app or this panel. We will send you a link to choose a new password.'),
+    form);
+  return publicFrame(card);
+}
+
+const isPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+/** Opened from the email link (#/reset-password?token=…): password resets and new accounts. */
+function resetPasswordPage() {
+  const token = new URLSearchParams(location.hash.split('?')[1] || '').get('token') || '';
+  const card = h('div', {});
+  if (!token) {
+    card.append(h('h1', { class: 'text-2xl font-bold tracking-tight' }, 'This link is not complete'),
+      h('p', { class: 'mt-3 text-muted' }, 'Open the link from your email again, or ask for a new one.'),
+      h('p', { class: 'mt-6' }, h('a', { href: '#/forgot-password', class: primaryClass }, 'Ask for a new link')));
+    return publicFrame(card);
+  }
+  const password = h('input', { id: 'rp-password', type: 'password', autocomplete: 'new-password', minlength: 8, class: `${inputClass} w-full` });
+  const again = h('input', { id: 'rp-again', type: 'password', autocomplete: 'new-password', class: `${inputClass} w-full` });
+  const message = h('p', { role: 'alert', class: 'min-h-[1.5rem] text-sm text-missed' });
+  const submit = h('button', { type: 'submit', class: `${primaryClass} w-full py-2.5` }, 'Save password');
+  const form = h('form', { class: 'mt-6 space-y-4', novalidate: true, onsubmit: async (e) => {
+    e.preventDefault();
+    message.textContent = '';
+    if (password.value.length < 8) { message.textContent = 'Use at least 8 characters.'; password.focus(); return; }
+    if (password.value !== again.value) { message.textContent = 'The two passwords are not the same.'; again.focus(); return; }
+    submit.disabled = true;
+    try {
+      await postPublic('/auth/password-reset/confirm', { token, newPassword: password.value });
+      history.replaceState(null, '', '#/reset-password');  // the link is used up: keep it out of the address bar
+      card.replaceChildren(
+        h('div', { class: 'flex items-center gap-3' }, iconBadge('check'), h('h1', { class: 'text-2xl font-bold tracking-tight' }, 'Password saved')),
+        h('p', { class: 'mt-3 text-muted' }, 'Sign in with your new password in the CareCircle app. If you run a care team or family group, sign in here.'),
+        h('p', { class: 'mt-6' }, h('a', { href: '#/sign-in', class: primaryClass }, 'Sign in to the admin panel')));
+    } catch (err) {
+      if (err.fields && err.fields.token) {
+        card.replaceChildren(h('h1', { class: 'text-2xl font-bold tracking-tight' }, 'This link has expired'),
+          h('p', { class: 'mt-3 text-muted' }, 'Links work once, for a limited time. Ask for a new one and use it straight away.'),
+          h('p', { class: 'mt-6' }, h('a', { href: '#/forgot-password', class: primaryClass }, 'Ask for a new link')));
+        return;
+      }
+      message.textContent = Object.values(err.fields || {})[0] || err.message;
+      submit.disabled = false;
+    }
+  } },
+  h('div', { class: 'space-y-1' }, h('label', { for: 'rp-password', class: 'font-bold' }, 'New password'), password,
+    h('p', { class: 'text-sm text-muted' }, 'At least 8 characters.')),
+  h('div', { class: 'space-y-1' }, h('label', { for: 'rp-again', class: 'font-bold' }, 'Type it again'), again),
+  message, submit);
+  card.append(...[h('h1', { class: 'text-2xl font-bold tracking-tight' }, 'Choose a password'),
+    h('p', { class: 'mt-2 text-muted' }, 'For your CareCircle account. You will be signed out on your other devices.'),
+    isPhone() ? h('p', { class: 'mt-4 rounded-md bg-paper px-4 py-3 text-sm' }, 'Have the CareCircle app on this phone? ',
+      h('a', { href: `carecircle://reset-password?token=${encodeURIComponent(token)}`, class: 'font-bold text-sage-dark underline underline-offset-2' }, 'Open in the app')) : null,
+    form].filter(Boolean));
+  return publicFrame(card);
+}
+
 function signInPage(notice) {
   const email = h('input', { id: 'email', type: 'email', required: true, autocomplete: 'username', class: `${inputClass} w-full pl-10` });
   const password = h('input', { id: 'password', type: 'password', required: true, autocomplete: 'current-password', class: `${inputClass} w-full pl-10` });
@@ -912,7 +1011,8 @@ function signInPage(notice) {
   },
   h('div', { class: 'space-y-1' }, h('label', { for: 'email', class: 'font-bold' }, 'Email'), withIcon('mail', email)),
   h('div', { class: 'space-y-1' }, h('label', { for: 'password', class: 'font-bold' }, 'Password'), withIcon('lock', password)),
-  message, submit);
+  message, submit,
+  h('p', { class: 'text-center text-sm' }, h('a', { href: '#/forgot-password', class: 'text-sage-dark underline underline-offset-2' }, 'Forgot your password?')));
 
   return h('main', { id: 'main', class: 'relative grid min-h-screen place-items-center px-4 py-10' },
     h('div', { class: 'absolute right-4 top-4' }, themeControl('hover:bg-white')),
@@ -1349,7 +1449,8 @@ const PROFILE_FIELDS = [
   ['emergencyContactName', 'Emergency contact', 'text'], ['emergencyContactPhone', 'Emergency contact phone', 'tel'],
 ];
 const CHANGE_LABEL = { created: 'Account created', role: 'Role changed', permissions: 'Permissions changed',
-  active: 'Account turned on/off', details: 'Details edited', photo: 'Photo changed', company: 'Company changed' };
+  active: 'Account turned on/off', details: 'Details edited', photo: 'Photo changed', company: 'Company changed',
+  email: 'Email changed' };
 
 const FIELD_LABEL = { name: 'name', phone: 'phone', date_of_birth: 'date of birth', address: 'address',
   emergency_contact_name: 'emergency contact', emergency_contact_phone: 'emergency contact phone', notes: 'notes' };
@@ -1367,6 +1468,7 @@ function describeChange(c, catalog) {
   }
   if (c.change === 'details') return Object.keys(a).map((k) => `${FIELD_LABEL[k] || k}: ${b[k] ?? '—'} to ${a[k] ?? '—'}`).join('; ');
   if (c.change === 'created') return `${a.name}, ${a.role}`;
+  if (c.change === 'email') return `${b.email} to ${a.email}`;
   if (c.change === 'photo') return a.photo === 'removed' ? 'Photo removed' : 'New photo';
   return '';
 }
@@ -1411,6 +1513,15 @@ async function profilePage(root, userId) {
     inputs[key] = h('input', { id: `f-${key}`, type, value, class: `${inputClass} w-full`, maxlength: key === 'address' ? 300 : 100 });
     return h('div', { class: 'flex flex-col gap-1' }, h('label', { for: `f-${key}`, class: 'text-sm text-muted' }, label), inputs[key]);
   });
+  // Email: a supervisor's or manager's only by a manager or the platform owner.
+  const mayEditEmail = can('people.edit') && (u.role !== 'admin' || myRole() === 'admin')
+    && (!isLeader(u.role) || self || runsSupervisors());
+  const emailInput = editing && mayEditEmail
+    ? h('input', { id: 'f-email', type: 'email', value: u.email, autocomplete: 'off', class: `${inputClass} w-full`, maxlength: 254 }) : null;
+  if (emailInput) {
+    detailRows.splice(1, 0, h('div', { class: 'flex flex-col gap-1' },
+      h('label', { for: 'f-email', class: 'text-sm text-muted' }, 'Email (they sign in with this)'), emailInput));
+  }
   const notes = editing && can('people.edit')
     ? h('div', { class: 'flex flex-col gap-1 sm:col-span-2' }, h('label', { for: 'f-notes', class: 'text-sm text-muted' }, 'Notes'),
       inputs.notes = h('textarea', { id: 'f-notes', rows: 3, maxlength: 2000, class: `${inputClass} w-full` }, p.notes || ''))
@@ -1421,9 +1532,18 @@ async function profilePage(root, userId) {
     const body = {};
     for (const [key, el] of Object.entries(inputs)) body[key] = el.value.trim() || null;
     if (!body.name) { detailMsg.textContent = 'A name is required.'; return; }
+    const newEmail = emailInput ? emailInput.value.trim().toLowerCase() : u.email;
+    if (newEmail !== u.email) {
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(newEmail)) { detailMsg.textContent = 'Enter a valid email address.'; return; }
+      const ok = await confirmAction(`Change ${u.name}'s email?`,
+        `From now on ${self ? 'you sign' : 'they sign'} in with ${newEmail}, and CareCircle emails go there. The password stays the same. Both ${u.email} and ${newEmail} will get an email about it.`,
+        'Change email');
+      if (!ok) return;
+      body.email = newEmail;
+    }
     try {
       await api(`/admin/users/${u.id}`, { method: 'PATCH', body });
-      toast('Details saved.');
+      toast(body.email ? 'Details saved. Both email addresses have been told.' : 'Details saved.');
       go(`#/people/${u.id}`);
     } catch (err) { detailMsg.textContent = Object.entries(err.fields || {}).map(([k, v]) => `${k}: ${v}`).join(' ') || err.message; }
   } },
@@ -2568,6 +2688,13 @@ async function render({ quiet = false } = {}) {
   const path = (location.hash.slice(1) || '/overview').split('?')[0];
   const signedIn = Boolean(session.get());
 
+  if (path === '/forgot-password' || path === '/reset-password') {
+    disconnectLive();
+    root.replaceChildren(path === '/forgot-password' ? forgotPasswordPage() : resetPasswordPage());
+    const first = root.querySelector('input');
+    if (first) first.focus();
+    return;
+  }
   if (path === '/sign-in' || !signedIn) {
     const notice = pendingNotice;
     pendingNotice = null;

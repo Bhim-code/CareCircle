@@ -246,3 +246,21 @@ def family_created(name: str, family: str) -> Email:
         why="You get this because a family group was created with this email address. "
             "If it was not you, ignore this email.",
         company=family)
+
+
+def email_changed(name: str, new_email: str, by: str, to_old: bool) -> Email:
+    """A person's sign-in email was changed (sent to the old and the new address)."""
+    if to_old:
+        paragraphs = [f"{by} changed the email of your CareCircle account to {new_email}. "
+                      "From now on you sign in with that address, and CareCircle emails go there.",
+                      "If this is wrong, contact your care team's supervisor or manager."]
+    else:
+        paragraphs = [f"{by} made this the email of your CareCircle account. "
+                      "From now on you sign in with this address. Your password is the same."]
+    return render(
+        subject="Your CareCircle email was changed",
+        preview=f"You now sign in with {new_email}.",
+        title="Your email was changed",
+        greeting=f"Hello {name},",
+        paragraphs=paragraphs,
+        why="You get this because the email of a CareCircle account was changed to or from this address.")

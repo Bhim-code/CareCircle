@@ -137,7 +137,7 @@ def request_password_reset(body: PasswordResetIn, request: Request,
         db.add(PasswordResetToken(user_id=user.id, token_hash=token_hash(token),
                                   expires_at=utcnow() + timedelta(minutes=minutes)))
         db.commit()
-        link = f"{get_settings().password_reset_url}?token={token}"
+        link = get_settings().password_link(token)
         mailer.send(user.email, emails.password_reset(user.name, link, minutes))
     return Response(status_code=204)
 

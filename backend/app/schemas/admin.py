@@ -6,7 +6,7 @@ from pydantic import Field, StringConstraints
 
 from app.schemas.base import CamelModel
 from app.schemas.common import PersonOut, PersonWithEmailOut, UtcDateTime
-from app.schemas.auth import CompanyBrandOut
+from app.schemas.auth import CompanyBrandOut, Email
 
 T = TypeVar("T")
 
@@ -194,10 +194,13 @@ class PersonCreateIn(ProfileFields):
 
 
 class PersonUpdateIn(ProfileFields):
-    """Send only what changes. Details need people.edit, isActive people.deactivate,
-    organizationId an admin."""
+    """Send only what changes. Details and email need people.edit, isActive
+    people.deactivate, organizationId the platform owner. A supervisor's or manager's email
+    is changed only by a manager or the platform owner."""
 
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)] | None = None
+    # The email they sign in with and get emails at. Both the old and the new address are told.
+    email: Email | None = None
     is_active: bool | None = None
     organization_id: uuid.UUID | None = None
 

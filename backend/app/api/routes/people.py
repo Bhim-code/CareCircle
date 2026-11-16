@@ -247,7 +247,7 @@ def create_person(body: PersonCreateIn, me: CurrentUser = Depends(need("people.c
     db.commit()
     company = db.get(Organization, user.organization_id) if user.organization_id else None
     mailer.send(user.email, emails.account_created(
-        user.name, me.user.name, f"{get_settings().password_reset_url}?token={token}",
+        user.name, me.user.name, get_settings().password_link(token),
         _SET_PASSWORD_HOURS, company.name if company else None))
     return _profile_out(db, me, user)
 
@@ -313,6 +313,22 @@ def update_person(user_id: uuid.UUID, body: PersonUpdateIn, me: CurrentUser = De
                 setattr(target, field, new)
         if after:
             perms.record_change(db, user.id, me.id, "details", before, after)
+    if "email" in sent and body.email is not None and body.email != user.email:
+        require("people.edit")
+        if user.role == "admin" and me.role != "admin":
+            raise ApiError(403, "Only the platform owner changes the platform owner's email.")
+        if user.role in ("supervisor", "manager") and user.id != me.id and me.role not in perms.RUNS_SUPERVISORS:
+            raise ApiError(403, "Only a manager changes a supervisor's or manager's email.", code="not_allowed")
+        if db.scalar(select(User.id).where(User.email == body.email, User.id != user.id)):
+            raise ApiError(409, "Another account already uses this email.", code="email_taken",
+                           fields={"email": "This email is already registered."})
+        old_email = user.email
+        user.email = body.email
+        perms.record_change(db, user.id, me.id, "email", {"email": old_email}, {"email": body.email})
+        access.log_access(db, me.user, user.id, "user.email")
+        email_changed = (old_email, body.email)
+    else:
+        email_changed = None
     if "organization_id" in sent:
         if me.role != "admin":
             raise ApiError(403, "Only the platform owner can move people between companies.")
@@ -335,7 +351,17 @@ def update_person(user_id: uuid.UUID, body: PersonUpdateIn, me: CurrentUser = De
         perms.set_active(db, me.user, user, body.is_active)
         if was != user.is_active:
             access.log_access(db, me.user, user.id, "user.activate" if user.is_active else "user.deactivate")
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise ApiError(409, "Another account already uses this email.", code="email_taken",
+                       fields={"email": "This email is already registered."}) from None
+    if email_changed:
+        # Tell both addresses, so a wrong or unwanted change is noticed.
+        old, new = email_changed
+        mailer.send(old, emails.email_changed(user.name, new, me.user.name, to_old=True))
+        mailer.send(new, emails.email_changed(user.name, new, me.user.name, to_old=False))
     return _profile_out(db, me, user)
 
 
