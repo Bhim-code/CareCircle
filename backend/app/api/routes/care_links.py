@@ -22,6 +22,12 @@ from app.services import emails, mailer
 
 router = APIRouter(prefix="/care-links", tags=["care links"])
 
+# Patients in a care company do not choose their caregivers in the app: the company's
+# supervisors link them in the admin panel (POST /admin/patients/{id}/caregivers).
+BY_SUPERVISOR = "linked_by_supervisor"
+BY_SUPERVISOR_FOR_PATIENT = ("Your care company assigns your caregivers. "
+                             "Ask your supervisor to add the person you want.")
+
 
 def _out(link: CareLink, patient: User, caregiver: User | None) -> CareLinkOut:
     return CareLinkOut(
@@ -44,8 +50,12 @@ def _visible_to(me: User):
              responses={409: {"description": "Already invited or linked."}})
 def invite(body: InvitationIn, me: CurrentUser = Depends(patient_only),
            db: Session = Depends(get_db)) -> CareLinkOut:
-    """Patient only. The person invited may not have an account yet; they see the
-    invitation after signing up as a caregiver with this email."""
+    """Patient only, and only patients without a care company (e.g. a family using the app
+    alone). In a company, its supervisors link caregivers (admin panel). The person invited
+    may not have an account yet; they see the invitation after signing up as a caregiver
+    with this email."""
+    if me.user.organization_id is not None:
+        raise ApiError(403, BY_SUPERVISOR_FOR_PATIENT, code=BY_SUPERVISOR)
     if body.email == me.user.email:
         raise ApiError(422, "You cannot invite yourself.", fields={"email": "Use someone else's email."})
     link = CareLink(patient_id=me.id, invited_email=body.email, status="pending")
@@ -87,6 +97,10 @@ def accept(link_id: uuid.UUID, me: CurrentUser = Depends(caregiver_only),
     patient = db.get(User, link.patient_id) if link else None
     if link is None or patient is None or not patient.is_active:
         raise ApiError(404)
+    if patient.organization_id is not None:
+        # Sent before the patient joined a care company: their supervisors decide now.
+        raise ApiError(403, f"{patient.name} is with a care company, so their supervisor assigns "
+                            "caregivers. Ask the supervisor to assign you.", code=BY_SUPERVISOR)
     link.status = "active"
     link.caregiver_id = me.id
     link.accepted_at = utcnow()

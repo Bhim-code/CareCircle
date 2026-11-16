@@ -119,6 +119,10 @@ class AdminMedicineOut(CamelModel):
     stopped_at: UtcDateTime | None
 
 
+class CareLinkIn(CamelModel):
+    caregiver_id: uuid.UUID
+
+
 class PatientDetailOut(CamelModel):
     patient: AdminUserOut
     caregivers: list[PersonWithEmailOut]

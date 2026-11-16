@@ -20,6 +20,8 @@ from app.jobs import notify
 logger = logging.getLogger("carecircle.notifications")
 
 PERMISSIONS_CHANGED = "permissions.changed"
+CARE_LINKED = "care.linked"
+CARE_UNLINKED = "care.unlinked"
 
 
 def _names(codes: set[str]) -> str:
@@ -120,4 +122,21 @@ def role_permissions_changed(db: Session, actor: User, role_name: str,
                       f"{actor.name} changed what the {role_name} role may do, for {count} "
                       f"{'person' if count == 1 else 'people'} in your company. "
                       f"{_what_changed(all_given, all_removed)}", actor, None)
+    return pushes
+
+
+def care_link_changed(db: Session, actor: User, patient: User, caregiver: User,
+                      linked: bool) -> list[tuple[uuid.UUID, str, str]]:
+    """A supervisor assigned a caregiver to a patient, or removed them: tell both."""
+    if linked:
+        pushes = add(db, [caregiver], CARE_LINKED, f"You've been assigned to {patient.name}",
+                     f"{actor.name} assigned you to {patient.name}. You can see their reminders, "
+                     "records and care plan in the app.", actor, patient)
+        pushes += add(db, [patient], CARE_LINKED, f"{caregiver.name} has been assigned as your caregiver",
+                      f"{actor.name} assigned {caregiver.name} as your caregiver.", actor, caregiver)
+    else:
+        pushes = add(db, [caregiver], CARE_UNLINKED, f"You're no longer assigned to {patient.name}",
+                     f"{actor.name} removed you from {patient.name}'s care.", actor, patient)
+        pushes += add(db, [patient], CARE_UNLINKED, f"{caregiver.name} is no longer your caregiver",
+                      f"{actor.name} removed {caregiver.name} from your care.", actor, caregiver)
     return pushes

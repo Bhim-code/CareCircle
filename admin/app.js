@@ -137,6 +137,7 @@ const ICONS = {
   mail: [['rect', { x: 2, y: 4, width: 20, height: 16, rx: 2 }], 'm22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7'],
   lock: [['rect', { x: 3, y: 11, width: 18, height: 11, rx: 2 }], 'M7 11V7a5 5 0 0 1 10 0v4'],
   info: [['circle', { cx: 12, cy: 12, r: 10 }], 'M12 16v-4', 'M12 8h.01'],
+  unlink: ['m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71', 'm5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71', 'M8 2v3', 'M2 8h3', 'M16 19v3', 'M19 16h3'],
   link: ['M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71', 'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'],
   activity: ['M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2'],
   open: ['M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'],
@@ -1564,7 +1565,7 @@ function confirmPermissionChange(u, change, catalog) {
 const KIND_ICON = { patient: 'patient', caregiver: 'caregiver', supervisor: 'shield', admin: 'lock' };
 const KIND_HELP = {
   patient: 'Gets medicine reminders and keeps their own records in the app.',
-  caregiver: 'Looks after linked patients in the app: doses, records and care tasks.',
+  caregiver: 'Looks after their assigned patients in the app: doses, records and care tasks.',
   supervisor: 'Runs the care team from this admin panel.',
 };
 
@@ -1796,15 +1797,18 @@ async function rolesPage(root) {
 async function caregiverPage(root, caregiverId) {
   const data = await api(`/admin/caregivers/${encodeURIComponent(caregiverId)}`);
   const c = data.caregiver;
+  const canLink = can('links.manage');
   const list = data.patients.length ? h('div', { class: 'overflow-x-auto' }, h('table', { class: 'w-full text-left' },
-    h('thead', {}, h('tr', { class: 'text-sm text-muted' }, ['Patient', 'Email', 'Looking after them since', 'Doses confirmed, 7 days']
+    h('thead', {}, h('tr', { class: 'text-sm text-muted' }, ['Patient', 'Email', 'Assigned since', 'Doses confirmed, 7 days', ...(canLink ? [''] : [])]
       .map((t) => h('th', { scope: 'col', class: 'pb-2 pr-4 font-normal' }, t)))),
     h('tbody', {}, data.patients.map((p) => h('tr', { class: 'border-t border-rule' },
       h('td', { class: 'py-3 pr-4' }, h('a', { href: `#/patients/${p.id}`, class: 'font-bold text-sage-dark underline-offset-2 hover:underline' }, p.name)),
       h('td', { class: 'py-3 pr-4 text-muted' }, p.email),
       h('td', { class: 'py-3 pr-4' }, p.linkedSince ? fmtDate(p.linkedSince.slice(0, 10)) : '—'),
-      h('td', { class: 'py-3 pr-4 font-bold' }, pct(p.adherenceLast7Days)))))))
-    : h('p', { class: 'py-6 text-muted' }, 'Not looking after any patients in this company yet.');
+      h('td', { class: 'py-3 pr-4 font-bold' }, pct(p.adherenceLast7Days)),
+      canLink ? h('td', { class: 'py-3 text-right' }, h('button', { class: `${dangerActionClass} text-sm`, onclick: () => removeAssignment(p, c) },
+        ic('unlink', 'h-4 w-4'), 'Remove')) : null)))))
+    : h('p', { class: 'py-6 text-muted' }, 'Not assigned to any patients in this company yet.');
 
   root.replaceChildren(shell('#/caregivers', [
     h('p', { class: 'mb-4' }, h('a', { href: '#/caregivers', class: 'text-muted underline-offset-2 hover:underline' }, 'All caregivers')),
@@ -1814,7 +1818,10 @@ async function caregiverPage(root, caregiverId) {
       fact('Company', c.company ? c.company.name : 'None'),
       fact('Records written this week', String(data.entriesWrittenLast7Days)),
       fact('Account', accessSwitch(c))),
-    h('h2', { class: 'mt-10 border-b border-rule pb-3 text-xl font-bold' }, `Patients (${data.patients.length})`),
+    h('div', { class: 'mt-10 flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3' },
+      h('h2', { class: 'text-xl font-bold' }, `Patients (${data.patients.length})`),
+      canLink && c.isActive ? h('button', { class: buttonClass, onclick: () => linkPatientTo(c, data.patients.map((x) => x.id)) },
+        ic('plus'), 'Assign to a patient') : null),
     h('div', { class: 'mt-4' }, list),
     data.otherCompanyPatients ? h('p', { class: 'mt-4 text-sm text-muted' },
       `Also looks after ${data.otherCompanyPatients} patient${data.otherCompanyPatients === 1 ? '' : 's'} in another company (not shown).`) : null,
@@ -1975,6 +1982,111 @@ function clock(minutes) {
   return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 }
 
+// --- Assigning caregivers to patients ------------------------------------------------------
+
+/** Pick one person from a list, in a dialog. onPick(id) saves; an error shows in the dialog. */
+function pickPersonDialog({ title, intro, label, people, emptyText, okLabel, onPick }) {
+  const dialog = h('dialog', { class: 'w-[min(30rem,calc(100%-2rem))] rounded-2xl bg-white p-0 text-ink shadow-2xl', 'aria-labelledby': 'pick-title' });
+  const close = () => { dialog.close(); dialog.remove(); };
+  const msg = h('p', { role: 'alert', class: 'min-h-[1.25rem] text-sm text-missed' });
+  const select = h('select', { id: 'pick-person', class: `${inputClass} w-full` },
+    h('option', { value: '' }, 'Choose…'),
+    people.map((u) => h('option', { value: u.id }, `${u.name} (${u.email})`)));
+  const save = h('button', { class: primaryClass, disabled: people.length ? null : true }, ic('link'), okLabel);
+  const form = h('form', { class: 'p-6', novalidate: true, onsubmit: async (e) => {
+    e.preventDefault();
+    msg.textContent = '';
+    if (!select.value) { msg.textContent = 'Choose someone first.'; select.focus(); return; }
+    save.disabled = true;
+    try { await onPick(select.value); close(); } catch (err) { msg.textContent = err.message; save.disabled = false; }
+  } },
+  h('div', { class: 'flex items-start justify-between gap-4' },
+    h('div', { class: 'flex items-center gap-3' }, iconBadge('link'),
+      h('h2', { id: 'pick-title', class: 'text-xl font-bold' }, title)),
+    h('button', { type: 'button', class: 'grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted hover:bg-paper hover:text-ink', 'aria-label': 'Close', onclick: close }, ic('x'))),
+  h('p', { class: 'mt-3 text-muted' }, intro),
+  people.length
+    ? h('div', { class: 'mt-5 space-y-1.5' }, h('label', { for: 'pick-person', class: 'font-bold' }, label), select)
+    : h('p', { class: 'mt-5 rounded-xl bg-paper px-4 py-3 text-muted' }, emptyText),
+  h('div', { class: 'mt-3' }, msg),
+  h('div', { class: 'mt-2 flex justify-end gap-3' },
+    h('button', { type: 'button', class: buttonClass, onclick: close }, 'Cancel'), save));
+  dialog.append(form);
+  dialog.addEventListener('cancel', () => setTimeout(() => dialog.remove(), 0));
+  document.body.append(dialog);
+  dialog.showModal();
+  (people.length ? select : save).focus();
+}
+
+const sameCompany = (a, b) => (a.company ? a.company.id : null) === (b.company ? b.company.id : null);
+
+async function linkCaregiverTo(patient, alreadyIds) {
+  const all = (await api('/admin/users?role=caregiver&active=true&pageSize=200')).items;
+  const people = all.filter((u) => !alreadyIds.includes(u.id) && sameCompany(u, patient));
+  pickPersonDialog({
+    title: `Assign a caregiver to ${patient.name}`,
+    intro: `The caregiver can then see ${patient.name}'s reminders, records and care plan in the app, and gets alerts about them. Both are notified.`,
+    label: 'Caregiver', people, okLabel: 'Assign caregiver',
+    emptyText: 'Every caregiver of this company is already assigned to them, or there are none yet. Add caregivers on People.',
+    onPick: async (id) => {
+      await api(`/admin/patients/${patient.id}/caregivers`, { method: 'POST', body: { caregiverId: id } });
+      toast(`${people.find((u) => u.id === id).name} is now assigned to ${patient.name}. Both have been notified.`);
+      render();
+    },
+  });
+}
+
+async function linkPatientTo(caregiver, alreadyIds) {
+  const all = (await api('/admin/users?role=patient&active=true&pageSize=200')).items;
+  const people = all.filter((u) => !alreadyIds.includes(u.id) && sameCompany(u, caregiver));
+  pickPersonDialog({
+    title: `Assign ${caregiver.name} to a patient`,
+    intro: `${caregiver.name} can then see that patient's reminders, records and care plan in the app, and gets alerts about them. Both are notified.`,
+    label: 'Patient', people, okLabel: 'Assign patient',
+    emptyText: 'They are already assigned to every patient of this company, or there are none yet.',
+    onPick: async (id) => {
+      await api(`/admin/patients/${id}/caregivers`, { method: 'POST', body: { caregiverId: caregiver.id } });
+      toast(`${caregiver.name} is now assigned to ${people.find((u) => u.id === id).name}. Both have been notified.`);
+      render();
+    },
+  });
+}
+
+async function removeAssignment(patient, caregiver) {
+  const ok = await confirmAction(`Remove ${caregiver.name} from ${patient.name}'s care?`,
+    `${caregiver.name} will no longer see ${patient.name}'s reminders, records or care plan in the app, and will stop getting alerts about them. Records already written stay. Both will be notified.`,
+    'Remove');
+  if (!ok) return;
+  try {
+    await api(`/admin/patients/${patient.id}/caregivers/${caregiver.id}`, { method: 'DELETE' });
+    toast(`${caregiver.name} is no longer assigned to ${patient.name}.`);
+    render();
+  } catch (err) { toast(err.message); }
+}
+
+/** On a patient's page: the caregivers assigned to them, with Assign and Remove for supervisors. */
+function caregiversCard(patient, caregivers) {
+  const canLink = can('links.manage') && patient.isActive;
+  return h('section', { class: 'mt-6 rounded-xl border border-rule bg-white p-6', 'aria-labelledby': 'cg-title' },
+    h('div', { class: 'flex flex-wrap items-center justify-between gap-3' },
+      h('h2', { id: 'cg-title', class: 'flex items-center gap-2.5 text-lg font-bold' }, ic('caregiver', 'h-5 w-5 text-sage-dark'),
+        `Caregivers (${caregivers.length})`),
+      canLink ? h('button', { class: buttonClass, onclick: () => linkCaregiverTo(patient, caregivers.map((c) => c.id)) },
+        ic('plus'), 'Assign a caregiver') : null),
+    caregivers.length
+      ? h('ul', { class: 'mt-3 divide-y divide-rule' }, caregivers.map((c) => h('li', { class: 'flex items-center gap-3 py-3' },
+        avatar(c),
+        h('div', { class: 'min-w-0 flex-1' },
+          can('people.view') ? h('a', { href: `#/caregivers/${c.id}`, class: 'font-bold text-sage-dark underline-offset-2 hover:underline' }, c.name)
+            : h('span', { class: 'font-bold' }, c.name),
+          h('p', { class: 'truncate text-sm text-muted' }, c.email)),
+        can('links.manage') ? h('button', { class: `${dangerActionClass} text-sm`, onclick: () => removeAssignment(patient, c) },
+          ic('unlink', 'h-4 w-4'), 'Remove') : null)))
+      : h('p', { class: 'mt-3 text-muted' }, canLink
+        ? 'No caregiver is assigned yet. Assign one so someone gets their reminders and alerts.'
+        : 'No caregiver is assigned yet.'));
+}
+
 async function patientPage(root, patientId, tab) {
   const detail = await api(`/admin/patients/${encodeURIComponent(patientId)}`);
   const p = detail.patient;
@@ -1991,7 +2103,6 @@ async function patientPage(root, patientId, tab) {
   const facts = h('dl', { class: 'grid gap-x-10 gap-y-5 sm:grid-cols-2' },
     fact('Email', p.email, 'mail'),
     fact('Time zone', p.timezone, 'clock'),
-    fact('Caregivers', detail.caregivers.length ? detail.caregivers.map((c) => c.name).join(', ') : 'None linked', 'caregiver'),
     fact('Medicines', detail.medicines.filter((m) => !m.stoppedAt).length
       ? h('ul', { class: 'space-y-0.5' }, detail.medicines.filter((m) => !m.stoppedAt).map((m) => h('li', {},
         h('span', { class: 'font-bold' }, m.name), m.dosage ? ` ${m.dosage}` : '', h('span', { class: 'text-muted' }, ` at ${m.times.join(', ')}${m.endDate ? `, until ${fmtDate(m.endDate)}` : ''}`))))
@@ -2005,6 +2116,7 @@ async function patientPage(root, patientId, tab) {
       h('div', {}, h('div', { class: 'flex items-center gap-4' }, avatar(p, 'h-14 w-14 text-lg'),
         h('h1', { class: 'text-3xl font-bold tracking-tight' }, p.name)), h('div', { class: 'mt-6' }, facts)),
       ring(detail.adherenceLast7Days, 150)),
+    caregiversCard(p, detail.caregivers),
     tabNav, body]));
 
   try {

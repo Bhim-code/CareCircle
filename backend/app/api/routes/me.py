@@ -25,6 +25,7 @@ def get_me(me: CurrentUser = Depends(current_user), db: Session = Depends(get_db
     out.role_name = role.name if role else None
     out.permissions = sorted(effective_permissions(db, me.user))
     out.company = photos.company_brand(db, me.user.organization_id)
+    out.can_invite_caregivers = me.user.role == "patient" and me.user.organization_id is None
     return out
 
 

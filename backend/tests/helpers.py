@@ -87,8 +87,25 @@ def join_company(person: "Person", organization: str = "Harbour Care") -> None:
 
 
 def link(client: TestClient, patient: Person, caregiver: Person) -> str:
-    """Patient invites caregiver by email; caregiver accepts. Returns the link id."""
+    """Link a patient and a caregiver. Returns the link id.
+    Without a company: the patient invites by email and the caregiver accepts (the app).
+    In a company, patients cannot invite: the link is made directly, as a supervisor would."""
     invite = client.post("/care-links/invitations", json={"email": caregiver.email}, headers=patient.auth)
+    if invite.status_code == 403 and invite.json()["error"]["code"] == "linked_by_supervisor":
+        import uuid
+
+        from sqlalchemy.orm import Session
+
+        from app.core.security import utcnow
+        from app.db.models import CareLink
+        from app.db.session import get_engine
+
+        with Session(get_engine()) as db:
+            row = CareLink(patient_id=uuid.UUID(patient.id), caregiver_id=uuid.UUID(caregiver.id),
+                           invited_email=caregiver.email, status="active", accepted_at=utcnow())
+            db.add(row)
+            db.commit()
+            return str(row.id)
     assert invite.status_code == 201, invite.text
     link_id = invite.json()["id"]
     accepted = client.post(f"/care-links/invitations/{link_id}/accept", headers=caregiver.auth)

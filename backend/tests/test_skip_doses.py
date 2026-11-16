@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import select
@@ -33,10 +34,18 @@ def _dose(db, patient_id: str, minutes_ago: int, name: str = "Metformin") -> str
     return str(r.id)
 
 
+def _noon_zone() -> ZoneInfo:
+    """A time zone where it is about midday now, so doses a few minutes or hours from now
+    fall on the same day whatever time the tests run (e.g. just after midnight UTC)."""
+    offset = datetime.now(UTC).hour - 12  # Etc/GMT+N is N hours behind UTC
+    return ZoneInfo("Etc/GMT" if offset == 0 else f"Etc/GMT{offset:+d}")
+
+
 def _today(client, who, **query):
     params = "&".join(f"{k}={v}" for k, v in query.items())
-    day = datetime.now(UTC).date()
-    response = client.get(f"/reminders?day={day}&timezone=UTC" + (f"&{params}" if params else ""),
+    zone = _noon_zone()
+    day = datetime.now(zone).date()
+    response = client.get(f"/reminders?day={day}&timezone={zone.key}" + (f"&{params}" if params else ""),
                           headers=who.auth)
     assert response.status_code == 200, response.text
     return response.json()
