@@ -123,7 +123,20 @@ class AdminMedicineOut(CamelModel):
 
 
 class CareLinkIn(CamelModel):
-    caregiver_id: uuid.UUID
+    """One caregiver (caregiverId), or several at once (caregiverIds)."""
+    caregiver_id: uuid.UUID | None = None
+    caregiver_ids: Annotated[list[uuid.UUID], Field(max_length=50)] | None = None
+
+
+class AssignPatientsIn(CamelModel):
+    """Assign one caregiver to several patients at once."""
+    patient_ids: Annotated[list[uuid.UUID], Field(min_length=1, max_length=50)]
+
+
+class AssignedOut(CamelModel):
+    # Newly assigned, and already assigned before (left as they were).
+    assigned: list[PersonOut]
+    already: list[PersonOut]
 
 
 class PatientDetailOut(CamelModel):
