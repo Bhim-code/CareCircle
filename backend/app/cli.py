@@ -48,9 +48,9 @@ def set_company(email: str, organization: str | None) -> None:
         if user is None:
             raise SystemExit("No account with this email.")
         if user.role == "admin":
-            raise SystemExit("Admins are global and cannot belong to a company.")
-        if organization is None and user.role == "supervisor":
-            raise SystemExit("A supervisor must belong to a company.")
+            raise SystemExit("The platform owner is above all companies and cannot belong to one.")
+        if organization is None and user.role in ("supervisor", "manager"):
+            raise SystemExit(f"A {user.role} must belong to a company.")
         user.organization_id = _find_org(db, organization).id if organization else None
         db.commit()
 
@@ -59,10 +59,10 @@ def create_staff(email: str, name: str, role: str, password: str | None = None,
                  organization: str | None = None) -> User:
     if role not in STAFF_ROLES:
         raise SystemExit(f"Role must be one of {STAFF_ROLES}")
-    if role == "supervisor" and not organization:
-        raise SystemExit("A supervisor must belong to a company: add --organization \"Name\".")
+    if role in ("supervisor", "manager") and not organization:
+        raise SystemExit(f"A {role} must belong to a company: add --organization \"Name\".")
     if role == "admin" and organization:
-        raise SystemExit("Admins are global; leave out --organization.")
+        raise SystemExit("The platform owner is above all companies; leave out --organization.")
     password = password or getpass.getpass("Password (8+ characters): ")
     if len(password) < 8:
         raise SystemExit("Password must be at least 8 characters.")
@@ -94,11 +94,11 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    staff = sub.add_parser("create-staff", help="Create an admin or supervisor account")
+    staff = sub.add_parser("create-staff", help="Create a platform owner (admin), manager or supervisor account")
     staff.add_argument("--email", required=True)
     staff.add_argument("--name", required=True)
     staff.add_argument("--role", required=True, choices=STAFF_ROLES)
-    staff.add_argument("--organization", help="Company name (required for supervisors)")
+    staff.add_argument("--organization", help="Company name (required for managers and supervisors)")
 
     org = sub.add_parser("create-org", help="Create a care company")
     org.add_argument("--name", required=True)

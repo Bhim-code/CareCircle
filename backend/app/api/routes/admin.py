@@ -71,8 +71,9 @@ PageSize = Annotated[int, Query(ge=1, le=200, alias="pageSize")]
 
 
 def staff(me: CurrentUser = Depends(current_user), db: Session = Depends(get_db)) -> CurrentUser:
-    """Admin or supervisor with 'panel.access'. Anyone else is refused, and it is logged."""
-    if me.role not in ("admin", "supervisor") or not has_permission(db, me.user, "panel.access"):
+    """Platform owner, manager or supervisor with 'panel.access'. Anyone else is refused,
+    and it is logged."""
+    if me.role not in ("admin", "manager", "supervisor") or not has_permission(db, me.user, "panel.access"):
         access.log_access(db, me.user, None, "admin.denied", outcome="denied")
         db.commit()
         raise ApiError(403)
@@ -93,18 +94,19 @@ def need(code: str):
 
 
 def admin(me: CurrentUser = Depends(staff), db: Session = Depends(get_db)) -> CurrentUser:
-    """Admins only (creating companies). Supervisors can only switch their caregivers on/off."""
+    """The platform owner only (creating companies, the CareCircle logo)."""
     if me.role != "admin":
         access.log_access(db, me.user, None, "admin.change.denied", outcome="denied")
         db.commit()
-        raise ApiError(403, "Only an admin can do this.")
+        raise ApiError(403, "Only the platform owner can do this.")
     return me
 
 
 # --- company scope -------------------------------------------------------------
 
 def _company(me: CurrentUser) -> uuid.UUID | None:
-    """The company a viewer is limited to. None means every company (admin only)."""
+    """The company a viewer is limited to. None means every company (the platform owner
+    only). Managers and supervisors see their own company."""
     if me.role == "admin":
         return None
     if me.user.organization_id is None:  # cannot happen (database rule), but never fall open
@@ -269,6 +271,7 @@ def _companies_out(db: Session, orgs: list[Organization]) -> list[CompanyOut]:
                        patients=counts.get((o.id, "patient"), 0),
                        caregivers=counts.get((o.id, "caregiver"), 0),
                        supervisors=counts.get((o.id, "supervisor"), 0),
+                       managers=counts.get((o.id, "manager"), 0),
                        missed_dose_after_minutes=o.missed_dose_after_minutes,
                        missed_dose_escalate_after_minutes=o.missed_dose_escalate_after_minutes,
                        logo_uri=photos.signed_logo_uri(o.id, o.logo_key))

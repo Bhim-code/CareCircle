@@ -215,3 +215,17 @@ def care_invitation(patient: str) -> Email:
                     "Sign in (or sign up as a caregiver) with this email address to accept."],
         why="You get this because someone entered this email address in CareCircle. "
             "If you do not know them, ignore this email.")
+
+
+def notification(name: str, title: str, body: str, staff: bool, company: str | None) -> Email:
+    """A bell notification (permission changes, caregiver assignments), by email too.
+    Staff get a button to the admin panel; patients and caregivers are pointed to the app."""
+    return render(
+        subject=f"CareCircle: {title}",
+        preview=body,
+        title=title,
+        greeting=f"Hello {name},",
+        paragraphs=[body] if staff else [body, "Open the CareCircle app to see what changed."],
+        button=("Open your notifications", admin_link("/notifications")) if staff else None,
+        why="You get this because something changed in CareCircle that concerns you or your team.",
+        company=company)

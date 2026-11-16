@@ -109,7 +109,7 @@ def _roles_out(db: Session, roles: list[Role], me: CurrentUser) -> list[RoleOut]
                              .where(User.role_id.is_not(None)).group_by(User.role_id)).all())
     out = []
     for role in roles:
-        codes = sorted(PERMISSIONS) if role.kind == "admin" else sorted(perms.role_permission_codes(db, role.id))
+        codes = sorted(PERMISSIONS) if role.kind in perms.ALL_PERMISSIONS else sorted(perms.role_permission_codes(db, role.id))
         out.append(RoleOut(id=role.id, name=role.name, kind=role.kind, description=role.description,
                            is_system=role.is_system, permissions=codes, people=counts.get(role.id, 0)))
     return out
@@ -124,7 +124,7 @@ def _scope_users(query, me: CurrentUser):
 @router.get("/roles", response_model=list[RoleOut])
 def list_roles(me: CurrentUser = Depends(need("people.view")), db: Session = Depends(get_db)):
     """Every role with its permissions and how many people (in your company) have it."""
-    order = {"patient": 0, "caregiver": 1, "supervisor": 2, "admin": 3}
+    order = {"patient": 0, "caregiver": 1, "supervisor": 2, "manager": 3, "admin": 4}
     roles = sorted(db.scalars(select(Role)), key=lambda r: (order[r.kind], not r.is_system, r.name.lower()))
     if me.role != "admin":
         roles = [r for r in roles if r.kind != "admin"]
@@ -154,6 +154,8 @@ def update_role(role_id: uuid.UUID, body: RoleUpdateIn, me: CurrentUser = Depend
     role = db.get(Role, role_id)
     if role is None or (role.kind == "admin" and me.role != "admin"):
         raise ApiError(404)
+    if role.kind == "manager" and body.name is not None and body.name != role.name:
+        raise ApiError(422, fields={"name": "Built-in roles keep their name."})
     if body.name is not None and body.name != role.name:
         if role.is_system:
             raise ApiError(422, fields={"name": "Built-in roles keep their name."})
@@ -206,10 +208,22 @@ def create_person(body: PersonCreateIn, me: CurrentUser = Depends(need("people.c
     """Create an account in your company. They get an email to choose their password."""
     role = _role(db, body.role_id) if body.role_id else None
     if role and role.kind == "admin" and me.role != "admin":
-        raise ApiError(403, "Only an admin can give the admin role.")
+        raise ApiError(403, "Only the platform owner can make someone a platform owner.")
+    if role and role.kind in ("supervisor", "manager") and me.role not in perms.RUNS_SUPERVISORS:
+        raise ApiError(403, "Only a manager can create supervisors and managers.", code="not_allowed")
     if role and not perms.has_permission(db, me.user, "roles.assign"):
         raise ApiError(403, "You need the 'roles.assign' permission to give a role.", code="missing_permission")
-    company = None if (role and role.kind == "admin") else me.user.organization_id
+    # The platform owner says which company (e.g. a new company's first manager);
+    # everyone else creates people in their own company.
+    if me.role == "admin":
+        if body.organization_id is not None and db.get(Organization, body.organization_id) is None:
+            raise ApiError(422, fields={"organizationId": "No such company."})
+        company = None if (role and role.kind == "admin") else body.organization_id
+    else:
+        company = me.user.organization_id
+    if role and role.kind in ("supervisor", "manager") and company is None:
+        raise ApiError(422, f"Choose the company this {role.kind} belongs to.",
+                       fields={"organizationId": "Choose a company."})
     user = User(email=body.email, name=body.name, role=role.kind if role else "pending",
                 role_id=role.id if role else None, organization_id=company,
                 # Unusable until they choose one from the email link.
@@ -249,7 +263,7 @@ def _profile_out(db: Session, me: CurrentUser, user: User) -> ProfileOut:
     return ProfileOut(
         person=_users_out(db, [user])[0],
         **{f: getattr(profile, f) if profile else None for f in _PROFILE_FIELDS},
-        role_permissions=sorted(PERMISSIONS) if user.role == "admin"
+        role_permissions=sorted(PERMISSIONS) if user.role in perms.ALL_PERMISSIONS
         else sorted(perms.role_permission_codes(db, user.role_id)),
         extra_permissions=sorted(perms.extra_permission_codes(db, user.id)),
         revoked_permissions=sorted(perms.revoked_permission_codes(db, user.id)),
@@ -301,12 +315,12 @@ def update_person(user_id: uuid.UUID, body: PersonUpdateIn, me: CurrentUser = De
             perms.record_change(db, user.id, me.id, "details", before, after)
     if "organization_id" in sent:
         if me.role != "admin":
-            raise ApiError(403, "Only an admin can move people between companies.")
+            raise ApiError(403, "Only the platform owner can move people between companies.")
         if user.role == "admin":
-            raise ApiError(422, "Admins are global and cannot belong to a company.",
-                           fields={"organizationId": "Not for admins."})
-        if body.organization_id is None and user.role == "supervisor":
-            raise ApiError(422, "A supervisor must belong to a company.", fields={"organizationId": "Choose a company."})
+            raise ApiError(422, "The platform owner is above all companies and cannot belong to one.",
+                           fields={"organizationId": "Not for the platform owner."})
+        if body.organization_id is None and user.role in ("supervisor", "manager"):
+            raise ApiError(422, f"A {user.role} must belong to a company.", fields={"organizationId": "Choose a company."})
         if body.organization_id is not None and db.get(Organization, body.organization_id) is None:
             raise ApiError(422, fields={"organizationId": "No such company."})
         if user.organization_id != body.organization_id:

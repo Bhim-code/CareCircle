@@ -25,7 +25,7 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "people.edit": (WEB, "Edit profile details and photos"),
     "people.deactivate": (WEB, "Turn accounts off and on (delete = turn off)"),
     "roles.assign": (WEB, "Change a person's role"),
-    "permissions.grant": (WEB, "Give or remove permissions for one person (supervisors: patients and caregivers; admins: supervisors too)"),
+    "permissions.grant": (WEB, "Give or remove permissions for one person (supervisors: patients and caregivers; managers: supervisors too)"),
     "roles.manage": (WEB, "Create roles and choose their permissions"),
     "records.view": (WEB, "Open patients' records, reminders and documents"),
     "records.export": (WEB, "Export records and reminders to CSV"),
@@ -48,10 +48,16 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
 
 PANEL_PERMISSIONS = [code for code, (group, _) in PERMISSIONS.items() if group == WEB]
 
+# Who does what:
+# - admin (shown as "Platform owner"): above all companies; creates companies and each
+#   company's first manager. Sees every company.
+# - manager: runs one company; every permission there, and the only one (besides the
+#   platform owner) who changes supervisors' permissions and roles.
+# - supervisor: runs the care team of one company in the admin panel.
 # What each kind of role means to the app. A role's kind decides the screens and data
 # (a 'patient' kind has reminders; a 'caregiver' kind can be linked to patients);
 # its permissions decide what the person may do.
-KINDS = ("patient", "caregiver", "supervisor", "admin")
+KINDS = ("patient", "caregiver", "supervisor", "manager", "admin")
 
 # The roles created at install time (api-contract.md "Who may do what").
 DEFAULT_ROLES: list[dict] = [
@@ -64,6 +70,10 @@ DEFAULT_ROLES: list[dict] = [
                      "medicines.manage"]},
     {"name": "Supervisor", "kind": "supervisor", "description": "Runs the care team in the admin panel",
      "permissions": PANEL_PERMISSIONS + ["tasks.view", "tasks.complete", "medicines.manage"]},
-    {"name": "Admin", "kind": "admin", "description": "Platform administrator (every permission)",
+    {"name": "Manager", "kind": "manager",
+     "description": "Runs one care company: every permission there, including supervisors' permissions",
+     "permissions": list(PERMISSIONS)},
+    {"name": "Platform owner", "kind": "admin",
+     "description": "Above all companies: creates companies and their first manager",
      "permissions": list(PERMISSIONS)},
 ]

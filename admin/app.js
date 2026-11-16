@@ -683,7 +683,7 @@ function shell(current, content) {
     avatar({ name: user.name }, 'h-9 w-9 text-sm'),
     h('div', { class: 'min-w-0 flex-1' },
       h('p', { class: 'truncate text-sm font-bold' }, user.name),
-      h('p', { class: 'truncate text-xs text-muted' }, admin ? 'Admin, all companies' : (s.roleName || 'Supervisor'))),
+      h('p', { class: 'truncate text-xs text-muted' }, admin ? 'Platform owner, all companies' : (s.roleName || KIND_NAME[user.role] || 'Supervisor'))),
     signOut) : null;
 
   const collapsed = document.documentElement.classList.contains('nav-collapsed');
@@ -818,7 +818,15 @@ function can(code) {
   return Boolean(s && s.permissions && s.permissions.includes(code));
 }
 
-const KIND_NAME = { patient: 'Patient', caregiver: 'Caregiver', supervisor: 'Supervisor', admin: 'Admin', pending: 'Waiting' };
+const KIND_NAME = { patient: 'Patient', caregiver: 'Caregiver', supervisor: 'Supervisor', manager: 'Manager', admin: 'Platform owner', pending: 'Waiting' };
+// Who may make people supervisors or managers, and change supervisors: managers and the platform owner.
+const runsSupervisors = () => ['admin', 'manager'].includes(myRole());
+const isLeader = (kind) => kind === 'supervisor' || kind === 'manager';
+/** Roles the signed-in person may give. */
+const givableRoles = (roles) => roles.filter((r) => (r.kind !== 'admin' || myRole() === 'admin')
+  && (!isLeader(r.kind) || runsSupervisors()));
+/** May the signed-in person change this person's role at all? */
+const mayChangeRoleOf = (u) => (u.role !== 'admin' || myRole() === 'admin') && (!isLeader(u.role) || runsSupervisors());
 
 function photoSrc(uri) { return uri.startsWith('http') ? uri : `${API}${uri}`; }
 
@@ -887,7 +895,7 @@ function signInPage(notice) {
         });
         const body = await res.json().catch(() => null);
         if (!res.ok) throw new ApiError(res.status, body);
-        if (!['admin', 'supervisor'].includes(body.user.role)) {
+        if (!['admin', 'manager', 'supervisor'].includes(body.user.role)) {
           // Not staff: end that session straight away.
           await fetch(`${API}/auth/sign-out`, { method: 'POST', headers: { Authorization: `Bearer ${body.accessToken}` } });
           throw new Error('This panel is for supervisors and administrators. Patients and caregivers use the CareCircle app.');
@@ -1125,7 +1133,7 @@ async function overviewPage(root) {
 }
 
 const PEOPLE_TABS = [['', 'Everyone'], ['pending', 'Waiting for a role'], ['patient', 'Patients'],
-  ['caregiver', 'Caregivers'], ['supervisor', 'Supervisors']];
+  ['caregiver', 'Caregivers'], ['supervisor', 'Supervisors'], ['manager', 'Managers']];
 
 async function peoplePage(root, { role, title, route }) {
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
@@ -1161,19 +1169,19 @@ async function peoplePage(root, { role, title, route }) {
           : state.role === 'pending' ? 'Nobody is waiting for a role.' : 'No one here yet.'));
       return;
     }
-    const assignable = roles.filter((r) => r.kind !== 'admin' || me.role === 'admin');
+    const assignable = givableRoles(roles);
     const rows = data.items.map((u) => {
       const self = u.id === me.id;
-      const roleCell = can('roles.assign') && !self && (u.role !== 'admin' || me.role === 'admin')
+      const roleCell = can('roles.assign') && !self && mayChangeRoleOf(u)
         ? h('div', { class: 'flex flex-col gap-1' }, roleSelect(u, assignable, render),
           u.role === 'pending' && u.requestedRole ? h('span', { class: 'text-xs text-due' }, `Asked for: ${u.requestedRole}`) : null)
         : roleBadge(u);
       let companyCell = null;
       if (me.role === 'admin') {
-        companyCell = u.company ? u.company.name : h('span', { class: 'text-muted' }, u.role === 'admin' ? 'All' : 'None');
+        companyCell = u.company ? u.company.name : h('span', { class: 'text-muted' }, u.role === 'admin' ? 'All companies' : 'None');
         if (u.role !== 'admin') {
           const select = h('select', { 'aria-label': `Company for ${u.name}`, class: `${inputClass} py-1 text-sm` },
-            u.role === 'supervisor' ? null : h('option', { value: '' }, 'No company'),
+            isLeader(u.role) ? null : h('option', { value: '' }, 'No company'),
             companies.map((c) => h('option', { value: c.id, selected: u.company && u.company.id === c.id ? true : null }, c.name)));
           select.addEventListener('change', async () => {
             const target = companies.find((c) => c.id === select.value);
@@ -1254,7 +1262,14 @@ function addPersonDialog(roles) {
   const phone = h('input', { id: 'np-phone', type: 'tel', maxlength: 30, class: inputClass });
   const role = can('roles.assign') ? h('select', { id: 'np-role', class: inputClass },
     h('option', { value: '' }, 'No role yet (waiting)'),
-    roles.filter((r) => r.kind !== 'admin' || me.role === 'admin').map((r) => h('option', { value: r.id }, r.name))) : null;
+    givableRoles(roles).map((r) => h('option', { value: r.id }, r.name))) : null;
+  // The platform owner chooses the company (e.g. a new company's first manager).
+  const companySelect = me.role === 'admin' ? h('select', { id: 'np-company', class: inputClass },
+    h('option', { value: '' }, 'No company')) : null;
+  if (companySelect) {
+    api('/admin/organizations').then((list) => list.forEach((c) => companySelect.append(h('option', { value: c.id }, c.name))))
+      .catch(() => { /* the field stays with "No company" */ });
+  }
   const message = h('p', { role: 'alert', class: 'min-h-[1.25rem] text-sm text-missed' });
   const dialog = h('dialog', { class: 'w-[min(32rem,calc(100%-2rem))] rounded-lg p-0 text-ink' });
   const form = h('form', { class: 'space-y-4 p-6', novalidate: true,
@@ -1265,7 +1280,8 @@ function addPersonDialog(roles) {
       try {
         const made = await api('/admin/users', { method: 'POST', body: {
           name: name.value.trim(), email: email.value.trim(), phone: phone.value.trim() || null,
-          roleId: role && role.value ? role.value : null } });
+          roleId: role && role.value ? role.value : null,
+          ...(companySelect ? { organizationId: companySelect.value || null } : {}) } });
         dialog.close();
         toast(`${made.person.name} is added. We emailed them a link to choose a password.`);
         go(`#/people/${made.person.id}`);
@@ -1278,6 +1294,7 @@ function addPersonDialog(roles) {
   field('np-email', 'Email', email, 'They get an email with a link to choose their password.'),
   field('np-phone', 'Phone (optional)', phone),
   role ? field('np-role', 'Role', role) : null,
+  companySelect ? field('np-company', 'Company', companySelect, 'Managers and supervisors need one. To start a new company, create it on Companies first.') : null,
   message,
   h('div', { class: 'flex justify-end gap-3' },
     h('button', { type: 'button', class: 'rounded-md px-4 py-2 hover:bg-paper', onclick: () => dialog.close() }, 'Cancel'),
@@ -1415,11 +1432,11 @@ async function profilePage(root, userId) {
     h('a', { href: `#/people/${u.id}`, class: 'underline underline-offset-2' }, 'Cancel'), detailMsg) : null);
 
   // Role
-  const assignable = roles.filter((r) => r.kind !== 'admin' || me.role === 'admin');
+  const assignable = givableRoles(roles);
   const roleBlock = h('section', { class: 'mt-10' },
     sectionTitle('shield', 'Role'),
     h('div', { class: 'mt-4 flex flex-wrap items-center gap-4' },
-      can('roles.assign') && !self && (u.role !== 'admin' || me.role === 'admin') ? roleSelect(u, assignable, reload) : roleBadge(u),
+      can('roles.assign') && !self && mayChangeRoleOf(u) ? roleSelect(u, assignable, reload) : roleBadge(u),
       u.role === 'pending' && u.requestedRole ? h('span', { class: 'text-due' }, `Asked for: ${u.requestedRole}`) : null,
       self ? h('span', { class: 'text-sm text-muted' }, 'You cannot change your own role.') : null),
     p.activeLinks ? h('p', { class: 'mt-2 text-sm text-muted' }, `${p.activeLinks} active care link${p.activeLinks === 1 ? '' : 's'}. Changing between patient and caregiver ends them.`) : null);
@@ -1487,7 +1504,7 @@ function permissionsSection(u, p, catalog, reload) {
   const revoked = new Set(p.revokedPermissions || []);
   const has = new Set(p.effectivePermissions);
   const locked = p.permissionsLockedReason;
-  const staffKind = u.role === 'supervisor' || u.role === 'admin';
+  const staffKind = isLeader(u.role) || u.role === 'admin';
   // Patients and caregivers cannot open the web app, so its permissions are not shown for them.
   const shown = catalog.filter((c) => staffKind || c.app !== 'web');
   const groups = [...new Set(shown.map((c) => c.group))];
@@ -1556,17 +1573,19 @@ function confirmPermissionChange(u, change, catalog) {
   if (change.given.length) lines.push(`Give: ${change.given.map(name).join('; ')}.`);
   if (change.removed.length) lines.push(`Take away: ${change.removed.map(name).join('; ')}.`);
   const company = u.company ? u.company.name : 'their company';
-  lines.push(u.role === 'supervisor'
-    ? `${u.name} and the other supervisors of ${company} will be notified.`
-    : `${u.name} will be notified in the app, and the supervisors of ${company} will be notified too.`);
+  lines.push(isLeader(u.role)
+    ? `${u.name} and the other supervisors and managers of ${company} will be notified, by email too.`
+    : `${u.name} will be notified in the app and by email, and so will the supervisors and managers of ${company}.`);
   return confirmAction(`Are you sure you want to change ${u.name}'s permissions?`, lines.join(' '), 'Yes, save and notify');
 }
 
-const KIND_ICON = { patient: 'patient', caregiver: 'caregiver', supervisor: 'shield', admin: 'lock' };
+const KIND_ICON = { patient: 'patient', caregiver: 'caregiver', supervisor: 'shield', manager: 'building', admin: 'lock' };
 const KIND_HELP = {
   patient: 'Gets medicine reminders and keeps their own records in the app.',
   caregiver: 'Looks after their assigned patients in the app: doses, records and care tasks.',
   supervisor: 'Runs the care team from this admin panel.',
+  manager: 'Runs the whole company: every permission, including supervisors\' roles and permissions.',
+  admin: 'Above all companies: creates companies and their first manager.',
 };
 
 /** Does this permission mean anything for people of this kind? The web app is staff only. */
@@ -1593,8 +1612,8 @@ function newRoleDialog(roles, onCreated) {
   const fillStart = () => start.replaceChildren(
     h('option', { value: '' }, kind === 'supervisor' ? 'Only "Sign in to the admin panel"' : 'No permissions yet'),
     roles.filter((r) => r.kind === kind).map((r) => h('option', { value: r.id }, `The same as ${r.name}`)));
-  const kindCards = h('div', { class: 'grid gap-2 sm:grid-cols-3', role: 'radiogroup', 'aria-labelledby': 'role-kind-label' },
-    ['caregiver', 'patient', 'supervisor'].map((k) => {
+  const kindCards = h('div', { class: `grid gap-2 ${myRole() === 'admin' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`, role: 'radiogroup', 'aria-labelledby': 'role-kind-label' },
+    ['caregiver', 'patient', ...(myRole() === 'admin' ? ['supervisor'] : [])].map((k) => {
       const input = h('input', { type: 'radio', name: 'role-kind', value: k, class: 'peer sr-only', checked: k === kind ? true : null,
         onchange: () => { kind = k; fillStart(); } });
       return h('label', { class: 'block cursor-pointer' }, input,
@@ -1643,9 +1662,12 @@ async function rolesPage(root) {
   // Why a role cannot be changed by you, or null if it can.
   const lockedWhy = (r) => {
     if (!can('roles.manage')) return 'You can see what this role may do, but not change it.';
-    if (r.kind === 'admin') return 'Admins always have every permission.';
+    if (r.kind === 'admin') return 'The platform owner always has every permission.';
+    if (r.kind === 'manager') return 'Managers always have every permission in their company.';
     if (r.id === me.user.roleId) return 'This is your own role. Ask an admin to change it.';
-    if (r.kind === 'supervisor' && me.user.role !== 'admin') return 'Only an admin changes supervisor roles.';
+    if (r.kind === 'supervisor' && me.user.role !== 'admin') return me.user.role === 'manager'
+      ? 'Roles are shared by every company, so only the platform owner changes the Supervisor role. To change one supervisor, open them on People.'
+      : 'Only the platform owner changes the Supervisor role.';
     return null;
   };
   const state = Object.fromEntries(roles.map((r) => [r.id, new Set(r.permissions)]));
@@ -1839,7 +1861,7 @@ async function companiesPage(root) {
       if (!name.value.trim()) { message.textContent = 'Enter the company name.'; return; }
       try {
         const created = await api('/admin/organizations', { method: 'POST', body: { name: name.value.trim() } });
-        toast(`${created.name} created. Put people in it from All accounts.`);
+        toast(`${created.name} created. Now add its manager on People: Add person, role Manager, company ${created.name}.`);
         render();
       } catch (err) { message.textContent = (err.fields && err.fields.name) || err.message; }
     } },
@@ -1847,15 +1869,16 @@ async function companiesPage(root) {
   h('button', { class: buttonClass }, ic('plus'), 'Create company'));
 
   const table = companies.length ? h('div', { class: 'overflow-x-auto' }, h('table', { class: 'w-full text-left' },
-    h('thead', {}, h('tr', { class: 'text-sm text-muted' }, ['Company', 'Patients', 'Caregivers', 'Supervisors', 'Missed-dose alerts', 'Created']
+    h('thead', {}, h('tr', { class: 'text-sm text-muted' }, ['Company', 'Managers', 'Supervisors', 'Caregivers', 'Patients', 'Missed-dose alerts', 'Created']
       .map((t) => h('th', { scope: 'col', class: 'pb-2 pr-4 font-normal' }, t)))),
     h('tbody', {}, companies.map((c) => h('tr', { class: 'border-t border-rule' },
       h('td', { class: 'py-3 pr-4 font-bold' }, h('span', { class: 'flex items-center gap-3' },
         c.logoUri ? h('img', { src: photoSrc(c.logoUri), alt: '', class: 'h-8 w-8 rounded object-contain' })
           : h('span', { 'aria-hidden': 'true', class: 'h-8 w-8 rounded bg-sage-soft' }), c.name)),
-      h('td', { class: 'py-3 pr-4' }, c.patients),
-      h('td', { class: 'py-3 pr-4' }, c.caregivers),
+      h('td', { class: 'py-3 pr-4' }, c.managers ? c.managers : h('span', { class: 'font-bold text-due' }, 'None yet')),
       h('td', { class: 'py-3 pr-4' }, c.supervisors),
+      h('td', { class: 'py-3 pr-4' }, c.caregivers),
+      h('td', { class: 'py-3 pr-4' }, c.patients),
       h('td', { class: 'py-3 pr-4' }, `${alertTimes(c)} `,
         can('company.settings') ? h('a', { href: `#/company${query({ id: c.id })}`, class: linkActionClass }, ic('settings'), 'Change') : null),
       h('td', { class: 'py-3 pr-4 text-muted' }, fmtDate(c.createdAt.slice(0, 10))))))))
@@ -1863,7 +1886,7 @@ async function companiesPage(root) {
 
   root.replaceChildren(shell('#/companies', [
     pageTitle('Companies'),
-    h('p', { class: 'max-w-prose text-muted' }, "Each company's supervisors see only that company's patients and caregivers. Put people into a company from All accounts."),
+    h('p', { class: 'max-w-prose text-muted' }, "Each company is run by its own manager, and its managers and supervisors see only that company. To set up a company: create it here, then on People choose Add person, pick the Manager role and this company. They get an email to choose their password."),
     form, message, h('div', { class: 'mt-6' }, table)]));
 }
 

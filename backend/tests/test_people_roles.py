@@ -80,12 +80,17 @@ def test_assigning_a_role_unlocks_the_app_and_needs_a_fresh_sign_in(client, team
 
 # --- full control for supervisors, with guardrails -----------------------------
 
-def test_supervisor_can_make_another_supervisor(client, team):
+def test_only_a_manager_makes_someone_a_supervisor(client, team):
     sue, _ = team
+    mia = staff(client, "manager", "Mia")
     body = _raw_sign_up(client, "Kim")
     roles = _roles(client, sue)
-    client.put(f"/admin/users/{body['user']['id']}/role", json={"roleId": roles["Supervisor"]["id"]},
-               headers=sue.auth)
+    refused = client.put(f"/admin/users/{body['user']['id']}/role", json={"roleId": roles["Supervisor"]["id"]},
+                         headers=sue.auth)
+    assert refused.status_code == 403 and "Only a manager" in refused.json()["error"]["message"]
+    done = client.put(f"/admin/users/{body['user']['id']}/role", json={"roleId": roles["Supervisor"]["id"]},
+                      headers=mia.auth)
+    assert done.status_code == 200, done.text
     kim = sign_in(client, "kim@test.example")
     assert client.get("/admin/overview", headers=kim.auth).status_code == 200
 
@@ -118,8 +123,8 @@ def test_last_supervisor_cannot_be_demoted_or_turned_off(client, team):
 def test_only_admin_gives_the_admin_role(client, team):
     sue, adm = team
     body = _raw_sign_up(client, "Eve")
-    admin_role = _roles(client, adm)["Admin"]["id"]
-    assert "Admin" not in _roles(client, sue)  # supervisors don't even see it
+    admin_role = _roles(client, adm)["Platform owner"]["id"]
+    assert "Platform owner" not in _roles(client, sue)  # supervisors don't even see it
     response = client.put(f"/admin/users/{body['user']['id']}/role", json={"roleId": admin_role},
                           headers=sue.auth)
     assert response.status_code == 403

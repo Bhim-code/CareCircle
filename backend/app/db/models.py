@@ -31,10 +31,11 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 # users.role is the KIND of the person's role (what the app treats them as), or
 # "pending" until a supervisor assigns a role. The role itself is users.role_id.
-ROLES = ("patient", "caregiver", "admin", "supervisor", "pending")
-ROLE_KINDS = ("patient", "caregiver", "supervisor", "admin")
+ROLES = ("patient", "caregiver", "admin", "manager", "supervisor", "pending")
+# admin = the platform owner (above all companies); manager = runs one company.
+ROLE_KINDS = ("patient", "caregiver", "supervisor", "manager", "admin")
 SELF_SIGN_UP_ROLES = ("patient", "caregiver")
-STAFF_ROLES = ("admin", "supervisor")
+STAFF_ROLES = ("admin", "manager", "supervisor")
 LINK_STATUSES = ("pending", "active", "ended")
 DOCUMENT_CATEGORIES = ("prescription", "lab_report", "imaging", "discharge_summary", "other")
 ENTRY_KINDS = ("medical", "behavioural", "incident", "medication")
@@ -200,6 +201,8 @@ class User(Base):
         # An active supervisor always belongs to a company; an admin never does (admins are global).
         CheckConstraint("role <> 'supervisor' OR organization_id IS NOT NULL OR NOT is_active",
                         name="users_supervisor_has_company"),
+        CheckConstraint("role <> 'manager' OR organization_id IS NOT NULL OR NOT is_active",
+                        name="users_manager_has_company"),
         CheckConstraint("role <> 'admin' OR organization_id IS NULL", name="users_admin_is_global"),
         # Waiting for a role <=> no role assigned.
         CheckConstraint("(role = 'pending') = (role_id IS NULL)", name="users_pending_has_no_role"),

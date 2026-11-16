@@ -1,10 +1,10 @@
 """Notifications: a message for one person, kept so the admin panel and the app can show it,
-and pushed to their phone if they use the app.
+pushed to their phone if they use the app, and emailed to their registered address.
 
-Permission changes are announced to the person whose permissions changed and to the
-supervisors of their company (not to the person who made the change), so a supervisor
-always knows when an admin, or another supervisor, changed what someone may do.
-Messages name permissions, never health information.
+Permission changes and caregiver assignments are announced to the people concerned and
+to the supervisors and managers of their company (not to the person who made the change),
+so a manager always knows when a supervisor changed what someone may do or who looks
+after whom. Messages name permissions and people, never health information.
 """
 
 import logging
@@ -14,8 +14,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.permissions import PERMISSIONS
-from app.db.models import Notification, PushToken, User
+from app.db.models import Notification, Organization, PushToken, User
 from app.jobs import notify
+from app.services import emails, mailer
 
 logger = logging.getLogger("carecircle.notifications")
 
@@ -38,10 +39,12 @@ def _what_changed(given: set[str], removed: set[str]) -> str:
 
 
 def company_supervisors(db: Session, organization_id: uuid.UUID | None) -> list[User]:
+    """The people who run a company: its supervisors and managers."""
     if organization_id is None:
         return []
     return list(db.scalars(select(User).where(User.organization_id == organization_id,
-                                              User.role == "supervisor", User.is_active.is_(True))))
+                                              User.role.in_(("supervisor", "manager")),
+                                              User.is_active.is_(True))))
 
 
 def add(db: Session, recipients: list[User], kind: str, title: str, body: str,
@@ -69,15 +72,26 @@ def missed_dose_for_supervisor(db: Session, supervisor_id: uuid.UUID, patient_id
 
 
 def send_pushes(db: Session, pushes: list[tuple[uuid.UUID, str, str]]) -> None:
-    """Best effort, after the change is saved: a push that fails never undoes the change."""
+    """After the change is saved: push each notification to the person's phone and email it
+    to their registered address. Best effort: a push or email that fails never undoes the
+    change, and the notification stays on their bell."""
     for user_id, title, body in pushes:
         tokens = list(db.scalars(select(PushToken.token).where(PushToken.user_id == user_id)))
-        if not tokens:
+        if tokens:
+            try:
+                notify.push(tokens, title, body)
+            except Exception as exc:  # noqa: BLE001 - the network may fail; the notification is stored
+                logger.warning("Push failed: %s", type(exc).__name__)
+        person = db.get(User, user_id)
+        if person is None or not person.is_active:
             continue
+        company = db.get(Organization, person.organization_id) if person.organization_id else None
         try:
-            notify.push(tokens, title, body)
-        except Exception as exc:  # noqa: BLE001 - the network may fail; the notification is stored
-            logger.warning("Push for a permission change failed: %s", type(exc).__name__)
+            mailer.send(person.email, emails.notification(
+                person.name, title, body, staff=person.role in ("supervisor", "manager", "admin"),
+                company=company.name if company else None))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Notification email failed: %s", type(exc).__name__)
 
 
 def person_permissions_changed(db: Session, actor: User, target: User, given: set[str],
@@ -139,4 +153,12 @@ def care_link_changed(db: Session, actor: User, patient: User, caregiver: User,
                      f"{actor.name} removed you from {patient.name}'s care.", actor, patient)
         pushes += add(db, [patient], CARE_UNLINKED, f"{caregiver.name} is no longer your caregiver",
                       f"{actor.name} removed {caregiver.name} from your care.", actor, caregiver)
+    # The company's other supervisors and its managers.
+    others = [s for s in company_supervisors(db, patient.organization_id) if s.id != actor.id]
+    if linked:
+        pushes += add(db, others, CARE_LINKED, f"{caregiver.name} assigned to {patient.name}",
+                      f"{actor.name} assigned {caregiver.name} as {patient.name}'s caregiver.", actor, patient)
+    else:
+        pushes += add(db, others, CARE_UNLINKED, f"{caregiver.name} removed from {patient.name}'s care",
+                      f"{actor.name} removed {caregiver.name} from {patient.name}'s care.", actor, patient)
     return pushes

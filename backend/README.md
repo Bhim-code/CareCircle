@@ -69,23 +69,34 @@ data. GitHub Actions runs them on every push (`.github/workflows/backend.yml`).
 ```bash
 python -m app.seed      # two demo companies with patients, caregivers, supervisors; password demo1234
 python -m app.cli create-org --name "Harbour Home Care"
+python -m app.cli create-staff --role manager --email mia@example.com --name "Mia" --organization "Harbour Home Care"
 python -m app.cli create-staff --role supervisor --email sue@example.com --name "Sue" --organization "Harbour Home Care"
-python -m app.cli create-staff --role admin --email al@example.com --name "Al"
+python -m app.cli create-staff --role admin --email al@example.com --name "Al"   # the platform owner
 python -m app.cli set-company --email ana@example.com --organization "Harbour Home Care"
 python -m app.cli set-active --email someone@example.com --inactive
 ```
 
-Admin and supervisor accounts can only be made with `app.cli` (never by sign-up).
+Staff accounts are never made by sign-up: with `app.cli`, or in the admin panel.
+
+**Who runs what.**
+
+| Role | Belongs to | May |
+|---|---|---|
+| Platform owner (`admin`) | No company; above them all | Create companies and each company's first manager (People → Add person, choosing the company); see every company |
+| Manager | One company | Everything in that company, including creating supervisors and managers and changing supervisors' roles and permissions |
+| Supervisor | One company | Run the care team: people, patients and caregivers, assigning caregivers, care plans |
 
 **Roles and permissions.** People who sign up wait with role "pending" until a
 supervisor gives them a role in the admin panel (People page). Supervisors can create,
-edit and turn off people, assign roles, give a person extra permissions or take some of
-their role's away, and create roles with their own permissions (Roles & permissions page).
-Supervisors manage patients' and caregivers' permissions; only an admin manages a
-supervisor's. Nobody can change their own role or permissions,
-and the last supervisor cannot be removed. The seed creates one company, Harbour Home Care:
+edit and turn off people, assign patient and caregiver roles, give a person extra
+permissions or take some of their role's away, and create roles with their own
+permissions (Roles & permissions page). Supervisors manage patients' and caregivers'
+permissions; only a manager (or the platform owner) manages a supervisor's. Roles are
+shared by every company, so the Supervisor role itself is changed only by the platform
+owner; a manager changes one supervisor at a time. Nobody can change their own role or
+permissions, and the last supervisor or manager of a company cannot be removed. The seed creates one company, Harbour Home Care:
 `sue@` (supervisor), `ana@`, `bob@` (patients), `sam@` (caregiver), `pat@` and `carl@`
-(waiting for a role), and `al@` (admin). All are `@demo.carecircle.test`, password `demo1234`.
+(waiting for a role), `mia@` (manager of Harbour Home Care) and `al@` (platform owner). All are `@demo.carecircle.test`, password `demo1234`.
 
 ## Background jobs
 
@@ -124,7 +135,7 @@ The full list with request and response shapes is at http://localhost:8000/docs.
 | Records | `GET/POST /health-records` (POST = upload a PDF or photo), `DELETE /health-records/{id}`, `GET /files/documents/{id}`, `GET/POST /entries`, `PUT /entries/{id}`, `POST /entries/photo`, `GET /files/photos/{id}` |
 | Care tasks | `GET /tasks`, `POST/DELETE /tasks/{id}/complete`, `POST /tasks/extra`, `GET/POST /tasks/plan`, `PATCH /tasks/plan/{id}` (with `tasks.plan`; only supervisors remove tasks); admin: `GET/POST /admin/patients/{id}/tasks`, `PATCH/DELETE /admin/tasks/{id}`, `GET /admin/today`, `POST/DELETE /admin/tasks/{id}/complete` |
 | People and roles | `GET /admin/me`, `GET/POST /admin/users`, `GET/PATCH/DELETE /admin/users/{id}` (profile; delete = turn off), `PUT /admin/users/{id}/role`, `PUT /admin/users/{id}/permissions`, `POST/DELETE /admin/users/{id}/photo`, `GET /admin/permissions`, `GET/POST /admin/roles`, `PATCH/DELETE /admin/roles/{id}` |
-| Admin panel | `GET /admin/overview`, `/admin/users`, `PATCH /admin/users/{id}` (active, company), `/admin/patients/{id}` (+ `/reminders`, `/documents`, `/entries`, `.csv` exports), `/admin/caregivers/{id}`, `POST /admin/patients/{id}/caregivers` and `DELETE /admin/patients/{id}/caregivers/{caregiverId}` (assign and remove a caregiver at once, same company only, permission `links.manage`; both people are notified; an open invitation becomes the assignment), `GET/POST /admin/organizations`, `PATCH /admin/organizations/{id}` (missed-dose alert times), `POST/DELETE /admin/organizations/{id}/logo`, `POST/DELETE /admin/branding/{logo|mark}` (admins), `/admin/access-log`. Supervisors see their own company only. |
+| Admin panel | `GET /admin/overview`, `/admin/users`, `PATCH /admin/users/{id}` (active, company), `/admin/patients/{id}` (+ `/reminders`, `/documents`, `/entries`, `.csv` exports), `/admin/caregivers/{id}`, `POST /admin/patients/{id}/caregivers` and `DELETE /admin/patients/{id}/caregivers/{caregiverId}` (assign and remove a caregiver at once, same company only, permission `links.manage`; both people are notified; an open invitation becomes the assignment), `GET/POST /admin/organizations`, `PATCH /admin/organizations/{id}` (missed-dose alert times), `POST/DELETE /admin/organizations/{id}/logo`, `POST/DELETE /admin/branding/{logo|mark}` (platform owner), `/admin/access-log`. Managers and supervisors see their own company only; the platform owner sees all. |
 
 Where the API adds to or differs from `api-contract.md`: **`docs/CONTRACT-NOTES.md`**
 (please share with Biplav).
@@ -218,7 +229,7 @@ erDiagram
 
     users { uuid id PK
             string email UK "lowercase"
-            string role "patient | caregiver | admin | supervisor"
+            string role "patient | caregiver | supervisor | manager | admin"
             string password_hash "argon2"
             bool is_active
             string timezone "IANA, e.g. America/St_Johns" }
