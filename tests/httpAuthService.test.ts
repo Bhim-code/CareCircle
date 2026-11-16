@@ -113,8 +113,8 @@ describe('HttpAuthService sign-in', () => {
     assert.equal((await failure(service.signIn('a@b.co', 'x'))).code, 'unknown');
   });
 
-  it('refuses admin and supervisor accounts, ends their session and keeps nothing', async () => {
-    for (const role of ['admin', 'supervisor']) {
+  it('refuses platform owner, manager and supervisor accounts, ends their session and keeps nothing', async () => {
+    for (const role of ['admin', 'manager', 'supervisor']) {
       const { service, tokens, seen, heard } = setup((s) =>
         s.path === '/auth/sign-in' ? json(200, sessionFor(role)) : new Response(null, { status: 204 }),
       );

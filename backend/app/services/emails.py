@@ -229,3 +229,50 @@ def notification(name: str, title: str, body: str, staff: bool, company: str | N
         button=("Open your notifications", admin_link("/notifications")) if staff else None,
         why="You get this because something changed in CareCircle that concerns you or your team.",
         company=company)
+
+
+def family_created(name: str, family: str) -> Email:
+    """After a family sign-up: where to run the family group."""
+    return render(
+        subject=f"Your CareCircle family group, {family}, is ready",
+        preview="Sign in to the CareCircle admin page to add the person you care for.",
+        title=f"{family} is ready",
+        greeting=f"Hello {name},",
+        paragraphs=[f"You created the family group {family} on CareCircle, and you are its manager.",
+                    "Sign in to the CareCircle admin page with this email and your password. There you "
+                    "add the person you care for, give them their medicines and care plan, and choose "
+                    "who looks after them. They and their caregivers then use the CareCircle app."],
+        button=("Open the admin page", admin_link("/overview")),
+        why="You get this because a family group was created with this email address. "
+            "If it was not you, ignore this email.",
+        company=family)
+
+
+def email_changed(name: str, new_email: str, by: str, to_old: bool) -> Email:
+    """A person's sign-in email was changed (sent to the old and the new address)."""
+    if to_old:
+        paragraphs = [f"{by} changed the email of your CareCircle account to {new_email}. "
+                      "From now on you sign in with that address, and CareCircle emails go there.",
+                      "If this is wrong, contact your care team's supervisor or manager."]
+    else:
+        paragraphs = [f"{by} made this the email of your CareCircle account. "
+                      "From now on you sign in with this address. Your password is the same."]
+    return render(
+        subject="Your CareCircle email was changed",
+        preview=f"You now sign in with {new_email}.",
+        title="Your email was changed",
+        greeting=f"Hello {name},",
+        paragraphs=paragraphs,
+        why="You get this because the email of a CareCircle account was changed to or from this address.")
+
+
+def test_email(name: str) -> Email:
+    """From the admin panel's Email page."""
+    return render(
+        subject="CareCircle test email",
+        preview="Email from CareCircle works.",
+        title="Email from CareCircle works",
+        greeting=f"Hello {name},",
+        paragraphs=["This is a test from the Email page of the CareCircle admin panel. "
+                    "Missed-dose alerts, password links and notifications will arrive like this one."],
+        why="You get this because you asked for a test email.")

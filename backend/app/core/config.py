@@ -35,9 +35,12 @@ class Settings(BaseSettings):
     access_token_minutes: int = Field(default=15, ge=1, le=60)
     refresh_token_days: int = Field(default=30, ge=1, le=90)
     password_reset_minutes: int = Field(default=30, ge=5, le=120)
-    # Where the "choose a new password" link in the reset email points.
-    password_reset_url: str = "carecircle://reset-password"
-    # The admin panel's address, for buttons in supervisors' emails ("Open their reminders").
+    # Where the "choose a new password" link in emails points (password resets and new
+    # accounts); "?token=..." is added. Empty = the admin panel's page for it, which works in
+    # any browser and also offers to open the app. Set e.g. carecircle://reset-password to
+    # open only the app.
+    password_reset_url: str = ""
+    # The admin panel's address, for links in emails ("Open their reminders").
     admin_panel_url: str = "http://localhost:5500"
 
     # --- Protection ----------------------------------------------------------
@@ -107,6 +110,11 @@ class Settings(BaseSettings):
     @property
     def show_docs(self) -> bool:
         return self.environment != "production"
+
+    def password_link(self, token: str) -> str:
+        """The "choose a password" link sent by email, for this token."""
+        base = self.password_reset_url or f"{self.admin_panel_url.rstrip('/')}/#/reset-password"
+        return f"{base}?token={token}"
 
 
 @lru_cache

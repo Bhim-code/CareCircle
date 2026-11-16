@@ -91,12 +91,16 @@ class BrandImage(Base):
 # --- Companies ---------------------------------------------------------------
 
 class Organization(Base):
-    """A care company. Its supervisors see only its own clients and caregivers."""
+    """A care company, or a family group (made by a family member at sign-up, run by them as
+    its manager). Its managers and supervisors see only its own clients and caregivers."""
 
     __tablename__ = "organizations"
     __table_args__ = (
         CheckConstraint("length(trim(name)) > 0", name="organizations_name_not_blank"),
-        Index("organizations_name_unique", text("lower(name)"), unique=True),
+        CheckConstraint("kind IN ('company', 'family')", name="organizations_kind_valid"),
+        # Company names are unique; family names ("The Hendersons") may repeat.
+        Index("organizations_name_unique", text("lower(name)"), unique=True,
+              postgresql_where=text("kind = 'company'")),
         CheckConstraint("missed_dose_after_minutes BETWEEN 1 AND 240",
                         name="organizations_missed_dose_after_range"),
         CheckConstraint("missed_dose_escalate_after_minutes BETWEEN 0 AND 240",
@@ -105,6 +109,7 @@ class Organization(Base):
 
     id: Mapped[uuid.UUID] = _id()
     name: Mapped[str] = mapped_column(String(SHORT_TEXT), nullable=False)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False, server_default="company", default="company")
     # Set by the company's supervisors: a dose not confirmed this many minutes after its time
     # counts as missed and the linked caregivers are alerted ...
     missed_dose_after_minutes: Mapped[int] = mapped_column(Integer, nullable=False,

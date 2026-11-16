@@ -36,8 +36,8 @@ type Listener = (user: AuthUser | null) => void;
  */
 export class DemoAuthService implements IAuthService {
   private readonly accounts = new Map<string, Account>();
-  /** Addresses that signed up a family group. Their supervisors use the admin page, not this app. */
-  private readonly familySupervisors = new Set<string>();
+  /** Addresses that signed up a family group. Their managers use the admin page, not this app. */
+  private readonly familyManagers = new Set<string>();
   private readonly listeners = new Set<Listener>();
   private current: AuthUser | null = null;
 
@@ -54,11 +54,11 @@ export class DemoAuthService implements IAuthService {
   async signUp(input: SignUpInput): Promise<SignUpResult> {
     await this.pause();
     const email = normalise(input.email);
-    if (this.accounts.has(email) || this.familySupervisors.has(email)) throw new AuthError('email_taken');
+    if (this.accounts.has(email) || this.familyManagers.has(email)) throw new AuthError('email_taken');
 
     if (input.family) {
-      // Like the real backend: the signer becomes the group's supervisor, who is not signed in here.
-      this.familySupervisors.add(email);
+      // Like the real backend: the signer becomes the group's manager, who is not signed in here.
+      this.familyManagers.add(email);
       return { user: null, needsEmailConfirmation: false, familyCreated: true };
     }
 
@@ -77,7 +77,7 @@ export class DemoAuthService implements IAuthService {
 
   async signIn(email: string, password: string): Promise<AuthUser> {
     await this.pause();
-    if (this.familySupervisors.has(normalise(email))) throw new AuthError('staff_account');
+    if (this.familyManagers.has(normalise(email))) throw new AuthError('staff_account');
     const account = this.accounts.get(normalise(email));
     if (!account || account.password !== password) {
       throw new AuthError('invalid_credentials');

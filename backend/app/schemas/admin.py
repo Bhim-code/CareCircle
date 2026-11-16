@@ -6,7 +6,7 @@ from pydantic import Field, StringConstraints
 
 from app.schemas.base import CamelModel
 from app.schemas.common import PersonOut, PersonWithEmailOut, UtcDateTime
-from app.schemas.auth import CompanyBrandOut
+from app.schemas.auth import CompanyBrandOut, Email
 
 T = TypeVar("T")
 
@@ -33,6 +33,8 @@ class CompanyRef(CamelModel):
 
 
 class CompanyOut(CompanyRef):
+    # "company" (made by the platform owner) or "family" (a family group made at sign-up).
+    kind: str = "company"
     patients: int
     caregivers: int
     supervisors: int
@@ -192,10 +194,13 @@ class PersonCreateIn(ProfileFields):
 
 
 class PersonUpdateIn(ProfileFields):
-    """Send only what changes. Details need people.edit, isActive people.deactivate,
-    organizationId an admin."""
+    """Send only what changes. Details and email need people.edit, isActive
+    people.deactivate, organizationId the platform owner. A supervisor's or manager's email
+    is changed only by a manager or the platform owner."""
 
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)] | None = None
+    # The email they sign in with and get emails at. Both the old and the new address are told.
+    email: Email | None = None
     is_active: bool | None = None
     organization_id: uuid.UUID | None = None
 
@@ -268,3 +273,22 @@ class StaffMeOut(CamelModel):
     permissions: list[str]
     # The person's company with its logo (null for admins and people without a company).
     company: CompanyBrandOut | None = None
+
+
+class EmailSettingsOut(CamelModel):
+    """How CareCircle sends email (from the server's settings). Never the password."""
+    configured: bool  # False: emails are only written to the server's log
+    host: str
+    port: int
+    username: str
+    password_set: bool
+    sender: str
+    starttls: bool
+    admin_panel_url: str
+    password_links: str  # where "choose a password" links in emails go
+
+
+class EmailTestOut(CamelModel):
+    sent: bool
+    to: str
+    problem: str | None = None

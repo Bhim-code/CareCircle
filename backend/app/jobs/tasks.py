@@ -71,6 +71,13 @@ def _minutes(minutes):
 
 
 
+def _alert_leaders(people: list, role_of) -> list:
+    """Who gets a company's escalated alerts: its supervisors; if it has none (e.g. a family
+    group, run by its manager alone), its managers."""
+    supervisors = [p for p in people if role_of(p) == "supervisor"]
+    return supervisors or [p for p in people if role_of(p) == "manager"]
+
+
 def _company_name(db: Session, company_id) -> str | None:
     """For "Sent by CareCircle for <company>" at the bottom of an email."""
     if company_id is None:
@@ -164,12 +171,13 @@ def _alert_supervisors_of_missed_doses(db: Session, now: datetime) -> int:
         if has_caregivers and now < scheduled_at + timedelta(minutes=after_minutes + escalate_minutes):
             continue  # caregivers were told; give them time to act first
         if company_id not in supervisors_by_company:
-            supervisors_by_company[company_id] = db.execute(
+            rows = db.execute(
                 select(User.id, User.email, User.name, UserPreferences.missed_dose_email,
-                       UserPreferences.missed_dose_call)
+                       UserPreferences.missed_dose_call, User.role)
                 .outerjoin(UserPreferences, UserPreferences.user_id == User.id)
-                .where(User.role == "supervisor", User.is_active.is_(True),
+                .where(User.role.in_(("supervisor", "manager")), User.is_active.is_(True),
                        User.organization_id == company_id)).all()
+            supervisors_by_company[company_id] = [r[:5] for r in _alert_leaders(rows, lambda r: r[5])]
         local = scheduled_at.astimezone(ZoneInfo(patient_tz)).strftime("%H:%M")
         why = ("Their caregivers were alerted and it is still not confirmed."
                if has_caregivers else "No caregiver is linked to them, so nobody else was told.")
@@ -298,9 +306,9 @@ def send_task_alerts(db: Session, now: datetime | None = None) -> int:
                 select(User).join(CareLink, CareLink.caregiver_id == User.id).where(
                     CareLink.patient_id == patient.id, CareLink.status == "active", User.is_active.is_(True)))]
             if now >= late_since + escalate and patient.organization_id:
-                recipients += [("supervisor", u) for u in db.scalars(select(User).where(
-                    User.role == "supervisor", User.is_active.is_(True),
-                    User.organization_id == patient.organization_id))]
+                recipients += [("supervisor", u) for u in _alert_leaders(list(db.scalars(select(User).where(
+                    User.role.in_(("supervisor", "manager")), User.is_active.is_(True),
+                    User.organization_id == patient.organization_id))), lambda u: u.role)]
             for stage, person in recipients:
                 if not _claim_task_alert(db, task.id, day, person.id, stage):
                     continue

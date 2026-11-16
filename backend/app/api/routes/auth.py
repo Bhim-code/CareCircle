@@ -43,9 +43,16 @@ def sign_up(body: SignUpIn, request: Request, db: Session = Depends(get_db)) -> 
     """Create an account and sign in. It waits with role "pending" until a supervisor
     assigns a role; until then every other endpoint answers 403. The optional `role`
     is kept only as a hint for the supervisor. Admin and supervisor are refused (422).
-    If there is exactly one company, the person joins it so its supervisors see them."""
+    If there is exactly one company, the person joins it so its supervisors see them.
+
+    accountType "family" with a familyName: a family member creates a family group and
+    becomes its manager at once. They run it from the admin panel (adding the person they
+    care for as a patient, and caregivers); the app refuses manager accounts, so the app
+    tells them to sign in there. They get an email saying where."""
     enforce(request, "sign-up", limit=10, window_seconds=3600)
-    companies = db.scalars(select(Organization.id).limit(2)).all()
+    if body.account_type == "family":
+        return _family_sign_up(body, db)
+    companies = db.scalars(select(Organization.id).where(Organization.kind == "company").limit(2)).all()
     user = User(email=body.email, name=body.name, role="pending", requested_role=body.role,
                 password_hash=hash_password(body.password), timezone=body.timezone,
                 organization_id=companies[0] if len(companies) == 1 else None)
@@ -58,6 +65,33 @@ def sign_up(body: SignUpIn, request: Request, db: Session = Depends(get_db)) -> 
                        code="email_taken", fields={"email": "This email is already registered."}) from None
     db.add(UserPreferences(user_id=user.id))
     return sessions.start_session(db, user)
+
+
+def _family_sign_up(body: SignUpIn, db: Session) -> SessionOut:
+    if not body.family_name:
+        raise ApiError(422, "Enter a name for your family group.",
+                       fields={"familyName": "Enter a name for your family group."})
+    if body.role is not None:
+        raise ApiError(422, "A family sign-up does not ask for a role.", fields={"role": "Leave this out."})
+    if db.scalar(select(User.id).where(User.email == body.email)):
+        raise ApiError(409, "An account with this email already exists.",
+                       code="email_taken", fields={"email": "This email is already registered."})
+    family = Organization(name=body.family_name, kind="family")
+    db.add(family)
+    db.flush()
+    user = User(email=body.email, name=body.name, role="manager", organization_id=family.id,
+                password_hash=hash_password(body.password), timezone=body.timezone)
+    db.add(user)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise ApiError(409, "An account with this email already exists.",
+                       code="email_taken", fields={"email": "This email is already registered."}) from None
+    db.add(UserPreferences(user_id=user.id))
+    session = sessions.start_session(db, user)
+    mailer.send(user.email, emails.family_created(user.name, family.name))
+    return session
 
 
 @router.post("/sign-in", response_model=SessionOut, responses=_401)
@@ -103,7 +137,7 @@ def request_password_reset(body: PasswordResetIn, request: Request,
         db.add(PasswordResetToken(user_id=user.id, token_hash=token_hash(token),
                                   expires_at=utcnow() + timedelta(minutes=minutes)))
         db.commit()
-        link = f"{get_settings().password_reset_url}?token={token}"
+        link = get_settings().password_link(token)
         mailer.send(user.email, emails.password_reset(user.name, link, minutes))
     return Response(status_code=204)
 

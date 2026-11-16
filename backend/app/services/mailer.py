@@ -55,13 +55,48 @@ def send_email(to: str, subject: str, body: str, html: str | None = None) -> boo
         return True
 
     try:
-        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as smtp:
-            if settings.smtp_starttls:
-                smtp.starttls()
-            if settings.smtp_username:
-                smtp.login(settings.smtp_username, settings.smtp_password)
-            smtp.send_message(message)
+        _deliver(message)
         return True
     except (OSError, smtplib.SMTPException) as exc:
         logger.error("Email failed: %s", type(exc).__name__)
         return False
+
+
+def _deliver(message: EmailMessage) -> None:
+    settings = get_settings()
+    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as smtp:
+        if settings.smtp_starttls:
+            smtp.starttls()
+        if settings.smtp_username:
+            smtp.login(settings.smtp_username, settings.smtp_password)
+        smtp.send_message(message)
+
+
+def send_test(to: str, email) -> str | None:
+    """Send now, for the admin panel's Email page. Returns None when it was sent (or, with no
+    SMTP_HOST, written to the log), else what went wrong in plain words. Never the password."""
+    settings = get_settings()
+    if not settings.smtp_host:
+        send(to, email)
+        return None
+    message = EmailMessage()
+    message["From"] = settings.smtp_from
+    message["To"] = to
+    message["Subject"] = email.subject
+    message.set_content(email.text)
+    message.add_alternative(email.html, subtype="html")
+    try:
+        _deliver(message)
+        return None
+    except smtplib.SMTPAuthenticationError:
+        return ("The mail server did not accept SMTP_USERNAME and SMTP_PASSWORD. For Gmail, use an App "
+                "Password (16 letters, no spaces), not the normal password.")
+    except smtplib.SMTPSenderRefused:
+        return "The mail server refused SMTP_FROM. For Gmail, it must be the same address as SMTP_USERNAME."
+    except smtplib.SMTPRecipientsRefused:
+        return f"The mail server refused to send to {to}."
+    except (smtplib.SMTPConnectError, smtplib.SMTPServerDisconnected, OSError):
+        return (f"Could not reach {settings.smtp_host} on port {settings.smtp_port}. Check SMTP_HOST, "
+                "SMTP_PORT and the internet connection.")
+    except smtplib.SMTPException as exc:
+        return f"The mail server answered with an error ({type(exc).__name__})."

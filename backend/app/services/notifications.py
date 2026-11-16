@@ -22,6 +22,7 @@ logger = logging.getLogger("carecircle.notifications")
 
 PERMISSIONS_CHANGED = "permissions.changed"
 CARE_LINKED = "care.linked"
+INCIDENT = "record.incident"
 CARE_UNLINKED = "care.unlinked"
 
 
@@ -162,3 +163,27 @@ def care_link_changed(db: Session, actor: User, patient: User, caregiver: User,
         pushes += add(db, others, CARE_UNLINKED, f"{caregiver.name} removed from {patient.name}'s care",
                       f"{actor.name} removed {caregiver.name} from {patient.name}'s care.", actor, patient)
     return pushes
+
+
+def incident_recorded(db: Session, author: User, patient: User, severity: str | None,
+                      occurred_at) -> list[tuple[uuid.UUID, str, str]]:
+    """An incident record was written: tell the people who run the patient's company (its
+    supervisors and managers), or, without a company, the patient's other caregivers.
+    Who, when and how serious only: what happened stays in the record (health information)."""
+    from zoneinfo import ZoneInfo
+
+    from app.db.models import CareLink
+
+    leaders = company_supervisors(db, patient.organization_id)
+    if leaders:
+        people = [p for p in leaders if p.id != author.id]
+    else:
+        people = list(db.scalars(select(User).join(CareLink, CareLink.caregiver_id == User.id).where(
+            CareLink.patient_id == patient.id, CareLink.status == "active",
+            User.is_active.is_(True), User.id != author.id)))
+    when = occurred_at.astimezone(ZoneInfo(patient.timezone)).strftime("%d %b, %H:%M")
+    how = f"a {severity} incident" if severity else "an incident"
+    who = patient.name if author.id == patient.id else author.name
+    return add(db, people, INCIDENT, f"Incident recorded for {patient.name}",
+               f"{who} recorded {how} for {patient.name} ({when}, {patient.timezone} time). "
+               f"Open {patient.name}'s records to read it.", author, patient)

@@ -24,7 +24,7 @@ from app.db.session import get_db
 from app.schemas.base import CamelModel
 from app.schemas.common import PersonOut
 from app.schemas.entries import ONLY_FOR, EntryIn, EntryOut, Kind
-from app.services import access, photos
+from app.services import access, notifications, photos
 from app.services.permissions import has_permission
 
 router = APIRouter(tags=["written records"])
@@ -169,7 +169,12 @@ def create_entry(body: EntryIn, me: CurrentUser = Depends(patient_or_caregiver),
     db.add(entry)
     db.flush()
     _attach_photo(db, me, entry, body.photo_uri)
+    pushes = []
+    if entry.kind == "incident":
+        patient = db.get(User, patient_id)
+        pushes = notifications.incident_recorded(db, me.user, patient, entry.severity, entry.occurred_at)
     db.commit()
+    notifications.send_pushes(db, pushes)
     db.refresh(entry)
     return _load_out(db, entry)
 

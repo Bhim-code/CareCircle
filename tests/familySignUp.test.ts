@@ -107,7 +107,7 @@ describe('HttpAuthService family sign-up', () => {
   const input = { name: 'Fern', email: 'fern@x.co', password: 'password1', family: { groupName: 'The Hendersons' } };
 
   it('reports the group as created, signs nobody in and keeps no tokens', async () => {
-    const { service, tokens, seen, heard } = setup('supervisor');
+    const { service, tokens, seen, heard } = setup('manager');
     const result = await service.signUp(input);
     assert.deepEqual(result, { user: null, needsEmailConfirmation: false, familyCreated: true });
     assert.equal(await tokens.get(), null);
@@ -116,7 +116,7 @@ describe('HttpAuthService family sign-up', () => {
       path: '/auth/sign-up',
       body: { name: 'Fern', email: 'fern@x.co', password: 'password1', accountType: 'family', familyName: 'The Hendersons' },
     });
-    assert.ok(seen.some((s) => s.path === '/auth/sign-out'), 'the supervisor session is ended on the server');
+    assert.ok(seen.some((s) => s.path === '/auth/sign-out'), 'the manager session is ended on the server');
   });
 
   it('carries on as a normal sign-up if the backend gives a role the app can use', async () => {

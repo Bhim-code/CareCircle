@@ -2,7 +2,7 @@ import { isRole, type Role } from '../domain/entities/Role';
 
 /**
  * What a person can pick on the sign-up screen. "family" is not a role: it creates a family
- * group with the signer as its supervisor, so it never becomes an account role in the app.
+ * group with the signer as its manager, so it never becomes an account role in the app.
  */
 export const SIGN_UP_CHOICES = ['patient', 'caregiver', 'family'] as const;
 
@@ -12,7 +12,7 @@ export function isSignUpChoice(value: unknown): value is SignUpChoice {
   return typeof value === 'string' && (SIGN_UP_CHOICES as readonly string[]).includes(value);
 }
 
-/** The role to ask for. A family sign-up asks for none: the backend makes the signer a supervisor. */
+/** The role to ask for. A family sign-up asks for none: the backend makes the signer a manager. */
 export function requestedRole(choice: SignUpChoice): Role | undefined {
   return isRole(choice) ? choice : undefined;
 }

@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -45,7 +46,8 @@ def _today(client, who, **query):
     params = "&".join(f"{k}={v}" for k, v in query.items())
     zone = _noon_zone()
     day = datetime.now(zone).date()
-    response = client.get(f"/reminders?day={day}&timezone={zone.key}" + (f"&{params}" if params else ""),
+    # quote(): "Etc/GMT+9" must not reach the server as "Etc/GMT 9" ("+" means a space).
+    response = client.get(f"/reminders?day={day}&timezone={quote(zone.key, safe='')}" + (f"&{params}" if params else ""),
                           headers=who.auth)
     assert response.status_code == 200, response.text
     return response.json()
