@@ -332,10 +332,10 @@ const bellLabel = () => (unreadCount ? `Notifications, ${unreadCount} unread` : 
 
 /** The bell at the top right (icon only). Its red count shows unread notifications. */
 function bellControl() {
-  return h('button', { type: 'button', class: 'bell-btn glass relative grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink hover:text-sage-dark',
+  return h('button', { type: 'button', class: `bell-btn ${unreadCount ? 'bell-waiting' : ''} glass relative grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink hover:text-sage-dark`,
     'aria-label': bellLabel(), title: 'Notifications', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'bell-panel',
     onclick: (e) => { e.stopPropagation(); toggleBellPanel(); } },
-  h('span', { class: 'bell-icon inline-flex' }, ic('bell', 'h-5 w-5')),
+  h('span', { class: 'bell-icon inline-flex', onanimationend: (e) => e.currentTarget.classList.remove('bell-ring') }, ic('bell', 'h-5 w-5')),
   h('span', { 'aria-hidden': 'true',
     class: `bell-badge absolute -right-1 -top-1 min-w-[1.3rem] rounded-full bg-missed px-1 text-center text-[0.7rem] font-bold leading-5 text-white ring-2 ring-paper ${unreadCount ? '' : 'hidden'}` },
   unreadCount > 9 ? '9+' : String(unreadCount)));
@@ -344,7 +344,10 @@ function bellControl() {
 function setUnread(count) {
   const grew = count > unreadCount;
   unreadCount = count;
-  document.querySelectorAll('.bell-btn').forEach((btn) => btn.setAttribute('aria-label', bellLabel()));
+  document.querySelectorAll('.bell-btn').forEach((btn) => {
+    btn.setAttribute('aria-label', bellLabel());
+    btn.classList.toggle('bell-waiting', count > 0);
+  });
   document.querySelectorAll('.bell-badge').forEach((badge) => {
     badge.textContent = count > 9 ? '9+' : String(count);
     badge.classList.toggle('hidden', !count);
