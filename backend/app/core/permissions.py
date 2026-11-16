@@ -31,6 +31,7 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "records.export": (WEB, "Export records and reminders to CSV"),
     "audit.view": (WEB, "See the access log"),
     "tasks.manage": (WEB, "Plan clients' daily care tasks"),
+    "links.manage": (WEB, "Assign caregivers to patients, and remove them"),
     "company.settings": (WEB, "Change the company's settings, such as when a dose counts as missed"),
     # App
     "entries.write.medical": (RECORDS, "Write medical records"),

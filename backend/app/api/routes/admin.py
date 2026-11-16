@@ -16,7 +16,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -46,6 +46,7 @@ from app.schemas.admin import (
     AdminUserOut,
     CaregiverDetailOut,
     CaregiverPatientOut,
+    CareLinkIn,
     CompanyIn,
     CompanySettingsIn,
     CompanyOut,
@@ -57,7 +58,8 @@ from app.schemas.admin import (
 )
 from app.schemas.common import PersonOut, PersonWithEmailOut
 from app.schemas.entries import EntryOut, Kind
-from app.services import access, photos, stats
+from app.core.security import utcnow
+from app.services import access, notifications, photos, stats
 from app.api.routes.health_records import document_out
 from app.services.permissions import has_permission
 from app.services.reminders import local_day_bounds
@@ -360,7 +362,10 @@ def delete_company_logo(organization_id: uuid.UUID,
 @router.get("/patients/{patient_id}", response_model=PatientDetailOut)
 def patient_detail(patient_id: uuid.UUID, me: CurrentUser = Depends(need("records.view")),
                    db: Session = Depends(get_db)) -> PatientDetailOut:
-    patient = _patient(db, patient_id, me, "patient.view")
+    return _patient_detail_out(db, _patient(db, patient_id, me, "patient.view"))
+
+
+def _patient_detail_out(db: Session, patient: User) -> PatientDetailOut:
     caregivers = db.scalars(select(User).join(CareLink, CareLink.caregiver_id == User.id).where(
         CareLink.patient_id == patient.id, CareLink.status == "active").order_by(User.name))
     medicines = db.scalars(select(Medicine).where(Medicine.patient_id == patient.id)
@@ -373,6 +378,71 @@ def patient_detail(patient_id: uuid.UUID, me: CurrentUser = Depends(need("record
         entries_total=db.scalar(select(func.count()).where(RecordEntry.patient_id == patient.id)) or 0,
         documents_total=db.scalar(select(func.count()).where(HealthDocument.patient_id == patient.id)) or 0,
     )
+
+
+# --- assigning caregivers to patients -------------------------------------------
+
+def _caregiver_for_link(db: Session, me: CurrentUser, patient: User, caregiver_id: uuid.UUID) -> User:
+    caregiver = db.get(User, caregiver_id)
+    if caregiver is None or caregiver.role != "caregiver" or not _in_scope(me, caregiver):
+        raise ApiError(404, "Caregiver not found.", fields={"caregiverId": "Choose a caregiver of this company."})
+    return caregiver
+
+
+@router.post("/patients/{patient_id}/caregivers", response_model=PatientDetailOut, status_code=201,
+             responses={409: {"description": "Already linked."},
+                        422: {"description": "An account is off, or they are in different companies."}})
+def link_caregiver(patient_id: uuid.UUID, body: CareLinkIn,
+                   me: CurrentUser = Depends(need("links.manage")),
+                   db: Session = Depends(get_db)) -> PatientDetailOut:
+    """Assign a caregiver of the company to one of its patients, at once (no invitation to
+    accept). An open invitation from the patient to that caregiver becomes the link. Both
+    are told on their bell and phone."""
+    patient = _patient(db, patient_id, me, "links.add")
+    caregiver = _caregiver_for_link(db, me, patient, body.caregiver_id)
+    if not patient.is_active or not caregiver.is_active:
+        raise ApiError(422, "Turn their account on first.", fields={"caregiverId": "This account is turned off."})
+    if caregiver.organization_id != patient.organization_id:
+        raise ApiError(422, "The caregiver and the patient are in different companies.",
+                       fields={"caregiverId": "Not in this patient's company."})
+    link = db.scalar(select(CareLink).where(
+        CareLink.patient_id == patient.id, CareLink.status.in_(("pending", "active")),
+        or_(CareLink.caregiver_id == caregiver.id, CareLink.invited_email == caregiver.email))
+        .with_for_update())
+    if link is not None and link.status == "active":
+        raise ApiError(409, f"{caregiver.name} is already assigned to {patient.name}.", code="already_linked")
+    now = utcnow()
+    if link is None:
+        link = CareLink(patient_id=patient.id, invited_email=caregiver.email)
+        db.add(link)
+    link.status, link.caregiver_id, link.accepted_at = "active", caregiver.id, now
+    pushes = notifications.care_link_changed(db, me.user, patient, caregiver, linked=True)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise ApiError(409, f"{caregiver.name} is already assigned to {patient.name}.", code="already_linked") from None
+    notifications.send_pushes(db, pushes)
+    return _patient_detail_out(db, patient)
+
+
+@router.delete("/patients/{patient_id}/caregivers/{caregiver_id}", status_code=204,
+               responses={404: {"description": "They are not linked."}})
+def unlink_caregiver(patient_id: uuid.UUID, caregiver_id: uuid.UUID,
+                     me: CurrentUser = Depends(need("links.manage")),
+                     db: Session = Depends(get_db)) -> Response:
+    """Remove a caregiver from a patient's care. Both are told. Their past records stay."""
+    patient = _patient(db, patient_id, me, "links.remove")
+    caregiver = _caregiver_for_link(db, me, patient, caregiver_id)
+    link = db.scalar(select(CareLink).where(CareLink.patient_id == patient.id, CareLink.caregiver_id == caregiver.id,
+                                            CareLink.status == "active").with_for_update())
+    if link is None:
+        raise ApiError(404, f"{caregiver.name} is not assigned to {patient.name}.")
+    link.status, link.ended_at, link.ended_by = "ended", utcnow(), me.id
+    pushes = notifications.care_link_changed(db, me.user, patient, caregiver, linked=False)
+    db.commit()
+    notifications.send_pushes(db, pushes)
+    return Response(status_code=204)
 
 
 def _reminder_rows(db: Session, patient_id: uuid.UUID, start: date | None, end: date | None):

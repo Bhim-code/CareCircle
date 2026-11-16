@@ -75,6 +75,9 @@ class MeOut(UserOut):
     permissions: list[str] = []
     # The company (or family group) this person belongs to, with its logo; null if none.
     company: CompanyBrandOut | None = None
+    # Patients only: may they invite a caregiver from the app? False in a care company,
+    # where the supervisors link caregivers. The app hides "Invite a caregiver" when false.
+    can_invite_caregivers: bool = False
 
 
 class TokensOut(CamelModel):
