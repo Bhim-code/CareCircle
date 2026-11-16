@@ -48,6 +48,8 @@ from app.schemas.admin import (
     AdminUserOut,
     CaregiverDetailOut,
     CaregiverPatientOut,
+    AssignedOut,
+    AssignPatientsIn,
     CareLinkIn,
     EmailSettingsOut,
     EmailTestOut,
@@ -396,41 +398,83 @@ def _caregiver_for_link(db: Session, me: CurrentUser, patient: User, caregiver_i
     return caregiver
 
 
-@router.post("/patients/{patient_id}/caregivers", response_model=PatientDetailOut, status_code=201,
-             responses={409: {"description": "Already linked."},
-                        422: {"description": "An account is off, or they are in different companies."}})
-def link_caregiver(patient_id: uuid.UUID, body: CareLinkIn,
-                   me: CurrentUser = Depends(need("links.manage")),
-                   db: Session = Depends(get_db)) -> PatientDetailOut:
-    """Assign a caregiver of the company to one of its patients, at once (no invitation to
-    accept). An open invitation from the patient to that caregiver becomes the link. Both
-    are told on their bell and phone."""
-    patient = _patient(db, patient_id, me, "links.add")
-    caregiver = _caregiver_for_link(db, me, patient, body.caregiver_id)
-    if not patient.is_active or not caregiver.is_active:
-        raise ApiError(422, "Turn their account on first.", fields={"caregiverId": "This account is turned off."})
-    if caregiver.organization_id != patient.organization_id:
-        raise ApiError(422, "The caregiver and the patient are in different companies.",
-                       fields={"caregiverId": "Not in this patient's company."})
-    link = db.scalar(select(CareLink).where(
-        CareLink.patient_id == patient.id, CareLink.status.in_(("pending", "active")),
-        or_(CareLink.caregiver_id == caregiver.id, CareLink.invited_email == caregiver.email))
-        .with_for_update())
-    if link is not None and link.status == "active":
-        raise ApiError(409, f"{caregiver.name} is already assigned to {patient.name}.", code="already_linked")
+def _assign(db: Session, me: CurrentUser, pairs: list[tuple[User, User]]) -> tuple[list, list]:
+    """Assign each (patient, caregiver) pair at once: no invitation to accept, and an open
+    invitation from the patient to that caregiver becomes the assignment. All or nothing:
+    any problem refuses the whole batch. Pairs already assigned are left as they are.
+    Returns (assigned, already) and tells everyone concerned, one message each."""
+    for patient, caregiver in pairs:
+        if not patient.is_active or not caregiver.is_active:
+            off = patient if not patient.is_active else caregiver
+            raise ApiError(422, f"{off.name}'s account is turned off. Turn it on first.",
+                           fields={"caregiverId": "This account is turned off."})
+        if caregiver.organization_id != patient.organization_id:
+            raise ApiError(422, f"{caregiver.name} and {patient.name} are in different companies.",
+                           fields={"caregiverId": "Not in this patient's company."})
+    assigned, already = [], []
     now = utcnow()
-    if link is None:
-        link = CareLink(patient_id=patient.id, invited_email=caregiver.email)
-        db.add(link)
-    link.status, link.caregiver_id, link.accepted_at = "active", caregiver.id, now
-    pushes = notifications.care_link_changed(db, me.user, patient, caregiver, linked=True)
+    for patient, caregiver in pairs:
+        link = db.scalar(select(CareLink).where(
+            CareLink.patient_id == patient.id, CareLink.status.in_(("pending", "active")),
+            or_(CareLink.caregiver_id == caregiver.id, CareLink.invited_email == caregiver.email))
+            .with_for_update())
+        if link is not None and link.status == "active":
+            already.append((patient, caregiver))
+            continue
+        if link is None:
+            link = CareLink(patient_id=patient.id, invited_email=caregiver.email)
+            db.add(link)
+        link.status, link.caregiver_id, link.accepted_at = "active", caregiver.id, now
+        assigned.append((patient, caregiver))
+    if not assigned:
+        db.rollback()
+        p, c = already[0]
+        raise ApiError(409, f"{c.name} is already assigned to {p.name}." if len(already) == 1
+                       else "They are all assigned already.", code="already_linked")
+    pushes = notifications.care_links_added(db, me.user, assigned)
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise ApiError(409, f"{caregiver.name} is already assigned to {patient.name}.", code="already_linked") from None
+        raise ApiError(409, "Someone else assigned them at the same moment. Reload and try again.",
+                       code="already_linked") from None
     notifications.send_pushes(db, pushes)
+    return assigned, already
+
+
+@router.post("/patients/{patient_id}/caregivers", response_model=PatientDetailOut, status_code=201,
+             responses={409: {"description": "Already assigned."},
+                        422: {"description": "An account is off, or they are in different companies."}})
+def link_caregiver(patient_id: uuid.UUID, body: CareLinkIn,
+                   me: CurrentUser = Depends(need("links.manage")),
+                   db: Session = Depends(get_db)) -> PatientDetailOut:
+    """Assign one caregiver (caregiverId) or several (caregiverIds) of the company to one of
+    its patients, at once. Both are told on their bell, phone and by email. With several,
+    any already assigned are left as they are; 409 only if all of them were."""
+    ids = list(dict.fromkeys(body.caregiver_ids or ([body.caregiver_id] if body.caregiver_id else [])))
+    if not ids:
+        raise ApiError(422, "Choose at least one caregiver.", fields={"caregiverIds": "Choose at least one caregiver."})
+    patient = _patient(db, patient_id, me, "links.add")
+    caregivers = [_caregiver_for_link(db, me, patient, i) for i in ids]
+    _assign(db, me, [(patient, c) for c in caregivers])
     return _patient_detail_out(db, patient)
+
+
+@router.post("/caregivers/{caregiver_id}/patients", response_model=AssignedOut, status_code=201,
+             responses={409: {"description": "Already assigned to all of them."},
+                        422: {"description": "An account is off, or they are in different companies."}})
+def assign_patients(caregiver_id: uuid.UUID, body: AssignPatientsIn,
+                    me: CurrentUser = Depends(need("links.manage")),
+                    db: Session = Depends(get_db)) -> AssignedOut:
+    """Assign one caregiver to several patients of the company at once. One message to the
+    caregiver naming all the patients, one to each patient, one to the other supervisors."""
+    caregiver = db.get(User, caregiver_id)
+    if caregiver is None or caregiver.role != "caregiver" or not _in_scope(me, caregiver):
+        raise ApiError(404, "Caregiver not found.")
+    patients = [_patient(db, i, me, "links.add") for i in dict.fromkeys(body.patient_ids)]
+    assigned, already = _assign(db, me, [(p, caregiver) for p in patients])
+    return AssignedOut(assigned=[PersonOut.model_validate(p) for p, _ in assigned],
+                       already=[PersonOut.model_validate(p) for p, _ in already])
 
 
 @router.delete("/patients/{patient_id}/caregivers/{caregiver_id}", status_code=204,

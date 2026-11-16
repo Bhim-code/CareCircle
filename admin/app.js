@@ -1977,7 +1977,7 @@ async function caregiverPage(root, caregiverId) {
     h('div', { class: 'mt-10 flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3' },
       h('h2', { class: 'text-xl font-bold' }, `Patients (${data.patients.length})`),
       canLink && c.isActive ? h('button', { class: buttonClass, onclick: () => linkPatientTo(c, data.patients.map((x) => x.id)) },
-        ic('plus'), 'Assign to a patient') : null),
+        ic('plus'), 'Assign to patients') : null),
     h('div', { class: 'mt-4' }, list),
     data.otherCompanyPatients ? h('p', { class: 'mt-4 text-sm text-muted' },
       `Also looks after ${data.otherCompanyPatients} patient${data.otherCompanyPatients === 1 ? '' : 's'} in another company (not shown).`) : null,
@@ -2177,21 +2177,49 @@ function clock(minutes) {
 
 // --- Assigning caregivers to patients ------------------------------------------------------
 
-/** Pick one person from a list, in a dialog. onPick(id) saves; an error shows in the dialog. */
-function pickPersonDialog({ title, intro, label, people, emptyText, okLabel, onPick }) {
-  const dialog = h('dialog', { class: 'w-[min(30rem,calc(100%-2rem))] rounded-2xl bg-white p-0 text-ink shadow-2xl', 'aria-labelledby': 'pick-title' });
+/**
+ * Pick one or more people from a list, in a dialog: a search box and a ticked list.
+ * onPick(ids) saves; an error shows in the dialog.
+ */
+function pickPeopleDialog({ title, intro, label, people, emptyText, okLabel, onPick }) {
+  const dialog = h('dialog', { class: 'w-[min(32rem,calc(100%-2rem))] rounded-2xl bg-white p-0 text-ink shadow-2xl', 'aria-labelledby': 'pick-title' });
   const close = () => { dialog.close(); dialog.remove(); };
   const msg = h('p', { role: 'alert', class: 'min-h-[1.25rem] text-sm text-missed' });
-  const select = h('select', { id: 'pick-person', class: `${inputClass} w-full` },
-    h('option', { value: '' }, 'Choose…'),
-    people.map((u) => h('option', { value: u.id }, `${u.name} (${u.email})`)));
-  const save = h('button', { class: primaryClass, disabled: people.length ? null : true }, ic('link'), okLabel);
+  const chosen = new Set();
+  const save = h('button', { class: primaryClass, disabled: true }, ic('link'), okLabel(0));
+  const count = h('span', { class: 'text-sm text-muted', 'aria-live': 'polite' });
+  const refresh = () => {
+    save.disabled = chosen.size === 0;
+    save.replaceChildren(ic('link'), okLabel(chosen.size));
+    count.textContent = chosen.size ? `${chosen.size} chosen` : '';
+  };
+  const rows = people.map((u) => {
+    const box = h('input', { type: 'checkbox', value: u.id, class: 'h-5 w-5 shrink-0 accent-sage',
+      onchange: () => { if (box.checked) chosen.add(u.id); else chosen.delete(u.id); refresh(); } });
+    const row = h('label', { class: 'flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-paper', 'data-name': `${u.name} ${u.email}`.toLowerCase() },
+      box, avatar(u), h('span', { class: 'min-w-0' }, h('span', { class: 'block truncate font-bold' }, u.name),
+        h('span', { class: 'block truncate text-sm text-muted' }, u.email)));
+    return { row, box, u };
+  });
+  const search = h('input', { type: 'search', placeholder: 'Search by name or email', 'aria-label': 'Search', class: `${inputClass} w-full`,
+    oninput: () => {
+      const q = search.value.trim().toLowerCase();
+      rows.forEach(({ row }) => row.classList.toggle('hidden', Boolean(q) && !row.dataset.name.includes(q)));
+    } });
+  const allBox = h('input', { type: 'checkbox', class: 'h-5 w-5 accent-sage', onchange: () => {
+    rows.forEach(({ row, box, u }) => {
+      if (row.classList.contains('hidden')) return;
+      box.checked = allBox.checked;
+      if (allBox.checked) chosen.add(u.id); else chosen.delete(u.id);
+    });
+    refresh();
+  } });
   const form = h('form', { class: 'p-6', novalidate: true, onsubmit: async (e) => {
     e.preventDefault();
     msg.textContent = '';
-    if (!select.value) { msg.textContent = 'Choose someone first.'; select.focus(); return; }
+    if (!chosen.size) { msg.textContent = 'Tick at least one.'; return; }
     save.disabled = true;
-    try { await onPick(select.value); close(); } catch (err) { msg.textContent = err.message; save.disabled = false; }
+    try { await onPick([...chosen]); close(); } catch (err) { msg.textContent = err.message; save.disabled = false; }
   } },
   h('div', { class: 'flex items-start justify-between gap-4' },
     h('div', { class: 'flex items-center gap-3' }, iconBadge('link'),
@@ -2199,31 +2227,37 @@ function pickPersonDialog({ title, intro, label, people, emptyText, okLabel, onP
     h('button', { type: 'button', class: 'grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted hover:bg-paper hover:text-ink', 'aria-label': 'Close', onclick: close }, ic('x'))),
   h('p', { class: 'mt-3 text-muted' }, intro),
   people.length
-    ? h('div', { class: 'mt-5 space-y-1.5' }, h('label', { for: 'pick-person', class: 'font-bold' }, label), select)
+    ? h('fieldset', { class: 'mt-5' },
+      h('legend', { class: 'mb-2 font-bold' }, label),
+      people.length > 6 ? h('div', { class: 'mb-2' }, search) : null,
+      h('label', { class: 'flex cursor-pointer items-center gap-3 border-b border-rule px-3 pb-2 text-sm text-muted' }, allBox, 'Tick all'),
+      h('div', { class: 'mt-1 max-h-72 overflow-y-auto' }, rows.map((r) => r.row)))
     : h('p', { class: 'mt-5 rounded-xl bg-paper px-4 py-3 text-muted' }, emptyText),
   h('div', { class: 'mt-3' }, msg),
-  h('div', { class: 'mt-2 flex justify-end gap-3' },
+  h('div', { class: 'mt-2 flex items-center justify-end gap-3' }, count,
     h('button', { type: 'button', class: buttonClass, onclick: close }, 'Cancel'), save));
   dialog.append(form);
   dialog.addEventListener('cancel', () => setTimeout(() => dialog.remove(), 0));
   document.body.append(dialog);
   dialog.showModal();
-  (people.length ? select : save).focus();
+  (people.length > 6 ? search : (rows[0] ? rows[0].box : save)).focus();
 }
 
+const joinNames = (list) => list.length === 1 ? list[0] : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
 const sameCompany = (a, b) => (a.company ? a.company.id : null) === (b.company ? b.company.id : null);
 
 async function linkCaregiverTo(patient, alreadyIds) {
   const all = (await api('/admin/users?role=caregiver&active=true&pageSize=200')).items;
   const people = all.filter((u) => !alreadyIds.includes(u.id) && sameCompany(u, patient));
-  pickPersonDialog({
-    title: `Assign a caregiver to ${patient.name}`,
-    intro: `The caregiver can then see ${patient.name}'s reminders, records and care plan in the app, and gets alerts about them. Both are notified.`,
-    label: 'Caregiver', people, okLabel: 'Assign caregiver',
+  pickPeopleDialog({
+    title: `Assign caregivers to ${patient.name}`,
+    intro: `Tick one or more. They can then see ${patient.name}'s reminders, records and care plan in the app, and get alerts about them. Everyone is notified.`,
+    label: 'Caregivers', people, okLabel: (n) => n > 1 ? `Assign ${n} caregivers` : 'Assign caregiver',
     emptyText: 'Every caregiver of this company is already assigned to them, or there are none yet. Add caregivers on People.',
-    onPick: async (id) => {
-      await api(`/admin/patients/${patient.id}/caregivers`, { method: 'POST', body: { caregiverId: id } });
-      toast(`${people.find((u) => u.id === id).name} is now assigned to ${patient.name}. Both have been notified.`);
+    onPick: async (ids) => {
+      await api(`/admin/patients/${patient.id}/caregivers`, { method: 'POST', body: { caregiverIds: ids } });
+      const who = joinNames(ids.map((id) => people.find((u) => u.id === id).name));
+      toast(`${who} ${ids.length > 1 ? 'are' : 'is'} now assigned to ${patient.name}. Everyone has been notified.`);
       render();
     },
   });
@@ -2232,14 +2266,14 @@ async function linkCaregiverTo(patient, alreadyIds) {
 async function linkPatientTo(caregiver, alreadyIds) {
   const all = (await api('/admin/users?role=patient&active=true&pageSize=200')).items;
   const people = all.filter((u) => !alreadyIds.includes(u.id) && sameCompany(u, caregiver));
-  pickPersonDialog({
-    title: `Assign ${caregiver.name} to a patient`,
-    intro: `${caregiver.name} can then see that patient's reminders, records and care plan in the app, and gets alerts about them. Both are notified.`,
-    label: 'Patient', people, okLabel: 'Assign patient',
+  pickPeopleDialog({
+    title: `Assign ${caregiver.name} to patients`,
+    intro: `Tick one or more. ${caregiver.name} can then see their reminders, records and care plans in the app, and gets alerts about them. Everyone is notified.`,
+    label: 'Patients', people, okLabel: (n) => n > 1 ? `Assign ${n} patients` : 'Assign patient',
     emptyText: 'They are already assigned to every patient of this company, or there are none yet.',
-    onPick: async (id) => {
-      await api(`/admin/patients/${id}/caregivers`, { method: 'POST', body: { caregiverId: caregiver.id } });
-      toast(`${caregiver.name} is now assigned to ${people.find((u) => u.id === id).name}. Both have been notified.`);
+    onPick: async (ids) => {
+      const r = await api(`/admin/caregivers/${caregiver.id}/patients`, { method: 'POST', body: { patientIds: ids } });
+      toast(`${caregiver.name} is now assigned to ${joinNames(r.assigned.map((p) => p.name))}. Everyone has been notified.`);
       render();
     },
   });
@@ -2265,7 +2299,7 @@ function caregiversCard(patient, caregivers) {
       h('h2', { id: 'cg-title', class: 'flex items-center gap-2.5 text-lg font-bold' }, ic('caregiver', 'h-5 w-5 text-sage-dark'),
         `Caregivers (${caregivers.length})`),
       canLink ? h('button', { class: buttonClass, onclick: () => linkCaregiverTo(patient, caregivers.map((c) => c.id)) },
-        ic('plus'), 'Assign a caregiver') : null),
+        ic('plus'), 'Assign caregivers') : null),
     caregivers.length
       ? h('ul', { class: 'mt-3 divide-y divide-rule' }, caregivers.map((c) => h('li', { class: 'flex items-center gap-3 py-3' },
         avatar(c),

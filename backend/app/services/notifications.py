@@ -165,6 +165,43 @@ def care_link_changed(db: Session, actor: User, patient: User, caregiver: User,
     return pushes
 
 
+def names(people: list[str]) -> str:
+    """["Ana"] -> "Ana"; ["Ana", "Bob", "Cy"] -> "Ana, Bob and Cy"."""
+    return people[0] if len(people) == 1 else f"{', '.join(people[:-1])} and {people[-1]}"
+
+
+def care_links_added(db: Session, actor: User, pairs: list[tuple[User, User]]) -> list[tuple[uuid.UUID, str, str]]:
+    """Several assignments at once ((patient, caregiver) pairs, one company): one message per
+    person, not one per pair."""
+    if len(pairs) == 1:
+        return care_link_changed(db, actor, pairs[0][0], pairs[0][1], linked=True)
+    pushes: list[tuple[uuid.UUID, str, str]] = []
+    by_caregiver: dict[uuid.UUID, tuple[User, list[User]]] = {}
+    by_patient: dict[uuid.UUID, tuple[User, list[User]]] = {}
+    for patient, caregiver in pairs:
+        by_caregiver.setdefault(caregiver.id, (caregiver, []))[1].append(patient)
+        by_patient.setdefault(patient.id, (patient, []))[1].append(caregiver)
+    for caregiver, patients in by_caregiver.values():
+        who = names([p.name for p in patients])
+        title = (f"You've been assigned to {who}" if len(patients) <= 3
+                 else f"You've been assigned to {len(patients)} patients")
+        pushes += add(db, [caregiver], CARE_LINKED, title,
+                      f"{actor.name} assigned you to {who}. You can see their reminders, records and "
+                      "care plans in the app.", actor, patients[0] if len(patients) == 1 else None)
+    for patient, caregivers in by_patient.values():
+        who = names([c.name for c in caregivers])
+        several = len(caregivers) > 1
+        pushes += add(db, [patient], CARE_LINKED,
+                      f"{who} {'have' if several else 'has'} been assigned as your caregiver{'s' if several else ''}",
+                      f"{actor.name} assigned {who} as your caregiver{'s' if several else ''}.", actor,
+                      caregivers[0] if not several else None)
+    others = [s for s in company_supervisors(db, pairs[0][0].organization_id) if s.id != actor.id]
+    lines = [f"{c.name} to {names([p.name for p in ps])}" for c, ps in by_caregiver.values()]
+    pushes += add(db, others, CARE_LINKED, f"{len(pairs)} caregiver assignments",
+                  f"{actor.name} assigned {'; '.join(lines)}.", actor, None)
+    return pushes
+
+
 def incident_recorded(db: Session, author: User, patient: User, severity: str | None,
                       occurred_at) -> list[tuple[uuid.UUID, str, str]]:
     """An incident record was written: tell the people who run the patient's company (its
