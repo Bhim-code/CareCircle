@@ -2,7 +2,7 @@ import uuid
 from datetime import date
 from typing import Annotated, Generic, Literal, TypeVar
 
-from pydantic import Field, StringConstraints
+from pydantic import Field, StringConstraints, field_validator
 
 from app.schemas.base import CamelModel
 from app.schemas.common import PersonOut, PersonWithEmailOut, UtcDateTime
@@ -32,6 +32,12 @@ class CompanyRef(CamelModel):
     name: str
 
 
+class Shift(CamelModel):
+    """A care shift in local time, "HH:MM". It may run past midnight (23:00 to 07:00)."""
+    start: Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
+    end: Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
+
+
 class CompanyOut(CompanyRef):
     # "company" (made by the platform owner) or "family" (a family group made at sign-up).
     kind: str = "company"
@@ -45,6 +51,8 @@ class CompanyOut(CompanyRef):
     missed_dose_escalate_after_minutes: int
     # Signed link to the logo (works for a few minutes; fetch again for a new one), or null.
     logo_uri: str | None = None
+    # The care shifts caregivers write shift notes for.
+    shifts: list[Shift] = []
     created_at: UtcDateTime
 
 
@@ -56,6 +64,19 @@ class CompanySettingsIn(CamelModel):
     """Only the fields sent are changed."""
     missed_dose_after_minutes: Annotated[int, Field(ge=1, le=240)] | None = None
     missed_dose_escalate_after_minutes: Annotated[int, Field(ge=0, le=240)] | None = None
+    shifts: Annotated[list[Shift], Field(min_length=1, max_length=6)] | None = None
+
+    @field_validator("shifts")
+    @classmethod
+    def _shifts_make_sense(cls, shifts: list[Shift] | None) -> list[Shift] | None:
+        if shifts is None:
+            return None
+        starts = [s.start for s in shifts]
+        if len(set(starts)) != len(starts):
+            raise ValueError("Two shifts start at the same time.")
+        if any(s.start == s.end for s in shifts):
+            raise ValueError("A shift must end at a different time from its start.")
+        return sorted(shifts, key=lambda s: s.start)
 
 
 class DayAdherence(CamelModel):
@@ -95,6 +116,10 @@ class AdminUserOut(CamelModel):
     company: CompanyRef | None = None
     photo_uri: str | None = None
     created_at: UtcDateTime
+    # How they sign records (null until they set it).
+    initials: str | None = None
+    signature: str | None = None
+    signature_set_at: UtcDateTime | None = None
 
 
 class CaregiverPatientOut(CamelModel):

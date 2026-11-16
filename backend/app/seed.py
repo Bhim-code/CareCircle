@@ -14,7 +14,8 @@ Creates one company, Harbour Home Care (password for every account: demo1234):
     manager     mia@demo.carecircle.test     (admin panel: runs the company, incl. supervisors)
     waiting     pat@ and carl@demo.carecircle.test  (signed up, waiting for a role)
     owner       al@demo.carecircle.test      (admin panel: platform owner, every company)
-and two weeks of medicines, reminders (some missed), documents and records.
+and two weeks of medicines, reminders (some missed), documents and records. Then
+app.seed_care_records adds a care team on rotation and five weeks of Bob's signed records.
 Never run this against a database with real people in it.
 """
 
@@ -223,6 +224,8 @@ def seed() -> None:
               medicine_name="Metformin")
         db.commit()
 
+    from app.seed_care_records import seed_care_records
+    seed_care_records()
     print(f"Demo data loaded. Every demo account uses the password {PASSWORD!r}:")
     for who in ("ana patient", "bob patient", "sam caregiver", "sue supervisor (full control)",
                 "pat waiting for a role (asked: patient)", "carl waiting for a role (asked: caregiver)",

@@ -45,6 +45,11 @@ MOODS = ("calm", "happy", "anxious", "confused", "agitated", "withdrawn")
 ALERT_CHANNELS = ("email", "call", "push", "panel")
 
 SHORT_TEXT = 100
+DEFAULT_SHIFTS = ({"start": "07:00", "end": "15:00"}, {"start": "15:00", "end": "23:00"},
+                  {"start": "23:00", "end": "07:00"})
+DEFAULT_SHIFTS_SQL = ("'[{\"start\": \"07:00\", \"end\": \"15:00\"}, {\"start\": \"15:00\", \"end\": \"23:00\"}, "
+                      "{\"start\": \"23:00\", \"end\": \"07:00\"}]'::jsonb")
+SHIFT_MOODS = ("settled", "restless", "upset", "asleep")
 LONG_TEXT = 2000
 EMAIL_LENGTH = 254
 
@@ -119,6 +124,10 @@ class Organization(Base):
                                                                     server_default=text("5"), default=5)
     # The company's logo: a PNG the server made from the upload (see photos.save_logo).
     logo_key: Mapped[str | None] = mapped_column(String(100))
+    # The company's care shifts, for shift notes: [{"start": "07:00", "end": "15:00"}, ...]
+    # in local time. A shift may run past midnight ("23:00" to "07:00").
+    shifts: Mapped[list[dict]] = mapped_column(JSONB, nullable=False, server_default=text(DEFAULT_SHIFTS_SQL),
+                                               default=lambda: [dict(x) for x in DEFAULT_SHIFTS])
     created_at: Mapped[datetime] = _created()
 
 
@@ -215,6 +224,10 @@ class User(Base):
                         name="users_requested_role_valid"),
         Index("users_role_id_idx", "role_id"),
         Index("users_organization_idx", "organization_id"),
+        # Initials sign medicine records and shift notes: one person per set in a company.
+        Index("users_initials_unique", "organization_id", text("upper(initials)"), unique=True,
+              postgresql_where=text("initials IS NOT NULL")),
+        CheckConstraint("initials IS NULL OR initials ~ '^[A-Za-z]{1,4}$'", name="users_initials_letters"),
     )
 
     id: Mapped[uuid.UUID] = _id()
@@ -236,6 +249,11 @@ class User(Base):
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False,
                                                  server_default=func.now(), onupdate=func.now())
+    # How the person signs records. Set once by the person; after that only a supervisor
+    # or manager changes it (see services/signatures.py).
+    initials: Mapped[str | None] = mapped_column(String(4))
+    signature: Mapped[str | None] = mapped_column(String(60))
+    signature_set_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class UserProfile(Base):
@@ -441,6 +459,11 @@ class Reminder(Base):
     skipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     due_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created()
+    # A caregiver (or supervisor) gave the dose, or recorded that the patient refused it.
+    # Null with a time set: the patient confirmed or skipped it themselves in the app.
+    given_by: Mapped[uuid.UUID | None] = _user_fk(nullable=True, ondelete="SET NULL")
+    skipped_by: Mapped[uuid.UUID | None] = _user_fk(nullable=True, ondelete="SET NULL")
+    skip_reason: Mapped[str | None] = mapped_column(String(200))
 
 
 class AlertSent(Base):
@@ -658,6 +681,41 @@ class TaskAlert(Base):
 
 
 # --- Access log --------------------------------------------------------------
+
+class ShiftNote(Base):
+    """How the client was during one shift, written and signed by the caregiver on duty.
+
+    The author never edits it once saved; a supervisor may correct it, and the old text
+    and the reason are kept (and shown on exports).
+    """
+
+    __tablename__ = "shift_notes"
+    __table_args__ = (
+        CheckConstraint("length(trim(text)) > 0", name="shift_notes_text_not_blank"),
+        CheckConstraint(f"mood IS NULL OR {_in('mood', SHIFT_MOODS)}", name="shift_notes_mood_valid"),
+        CheckConstraint("corrected_at IS NULL OR length(trim(coalesce(correction_reason, ''))) > 0",
+                        name="shift_notes_correction_has_reason"),
+        Index("shift_notes_patient_day_idx", "patient_id", "day"),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    patient_id: Mapped[uuid.UUID] = _user_fk()
+    # The local date the shift started, and its local start and end times.
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    shift_start: Mapped[time] = mapped_column(Time, nullable=False)
+    shift_end: Mapped[time] = mapped_column(Time, nullable=False)
+    mood: Mapped[str | None] = mapped_column(String(15))
+    text: Mapped[str] = mapped_column(String(LONG_TEXT), nullable=False)
+    written_by: Mapped[uuid.UUID] = _user_fk(ondelete="RESTRICT")
+    written_at: Mapped[datetime] = _created()
+    # The signature as it was when the note was signed (a later change does not rewrite it).
+    signed_initials: Mapped[str] = mapped_column(String(4), nullable=False)
+    signed_signature: Mapped[str] = mapped_column(String(60), nullable=False)
+    corrected_by: Mapped[uuid.UUID | None] = _user_fk(nullable=True, ondelete="RESTRICT")
+    corrected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    correction_reason: Mapped[str | None] = mapped_column(String(200))
+    original_text: Mapped[str | None] = mapped_column(String(LONG_TEXT))
+
 
 class AccessLog(Base):
     """Who looked at which patient's data, and when. Rows can be added, never changed."""

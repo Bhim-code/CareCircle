@@ -14,7 +14,8 @@ WEB = "Web app (admin panel)"
 RECORDS = "Mobile app: health records and documents"
 TASKS = "Care tasks (mobile app and web app)"
 MEDICINES = "Medicines (mobile app and web app)"
-APP_OF_GROUP = {WEB: "web", RECORDS: "mobile", TASKS: "both", MEDICINES: "both"}
+SHIFTS = "Shift notes (mobile app and web app)"
+APP_OF_GROUP = {WEB: "web", RECORDS: "mobile", TASKS: "both", MEDICINES: "both", SHIFTS: "both"}
 
 # code -> (group, plain description shown in the admin panel)
 PERMISSIONS: dict[str, tuple[str, str]] = {
@@ -33,6 +34,7 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "tasks.manage": (WEB, "Plan clients' daily care tasks"),
     "links.manage": (WEB, "Assign caregivers to patients, and remove them"),
     "company.settings": (WEB, "Change the company's settings, such as when a dose counts as missed"),
+    "shiftnotes.correct": (WEB, "Correct shift notes, and change people's initials and signatures"),
     # App
     "entries.write.medical": (RECORDS, "Write medical records"),
     "entries.write.behavioural": (RECORDS, "Write behavioural records"),
@@ -43,6 +45,8 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "tasks.view": (TASKS, "See the care plan and what was done each day"),
     "tasks.complete": (TASKS, "Mark care tasks done or skipped, and log extra work"),
     "medicines.manage": (MEDICINES, "Add medicines, change their dosage and stop them (linked patients in the app; the company's patients in the admin panel)"),
+    "medicines.give": (MEDICINES, "Record a dose as given, or refused by the patient, for linked patients"),
+    "shiftnotes.write": (SHIFTS, "Write and sign a note for each shift: how the client was"),
     "tasks.plan": (TASKS, "Add care tasks for linked clients from the app (and edit own ones; only supervisors remove tasks)"),
 }
 
@@ -67,9 +71,10 @@ DEFAULT_ROLES: list[dict] = [
     {"name": "Caregiver", "kind": "caregiver", "description": "Looks after linked patients",
      "permissions": ["entries.write.behavioural", "entries.write.incident", "entries.write.medication",
                      "documents.upload", "documents.view", "tasks.view", "tasks.complete",
-                     "medicines.manage"]},
+                     "medicines.manage", "medicines.give", "shiftnotes.write"]},
     {"name": "Supervisor", "kind": "supervisor", "description": "Runs the care team in the admin panel",
-     "permissions": PANEL_PERMISSIONS + ["tasks.view", "tasks.complete", "medicines.manage"]},
+     "permissions": PANEL_PERMISSIONS + ["tasks.view", "tasks.complete", "medicines.manage", "medicines.give",
+                                         "shiftnotes.write"]},
     {"name": "Manager", "kind": "manager",
      "description": "Runs one care company: every permission there, including supervisors' permissions",
      "permissions": list(PERMISSIONS)},

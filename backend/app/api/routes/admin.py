@@ -280,7 +280,7 @@ def _companies_out(db: Session, orgs: list[Organization]) -> list[CompanyOut]:
                        managers=counts.get((o.id, "manager"), 0),
                        missed_dose_after_minutes=o.missed_dose_after_minutes,
                        missed_dose_escalate_after_minutes=o.missed_dose_escalate_after_minutes,
-                       logo_uri=photos.signed_logo_uri(o.id, o.logo_key))
+                       logo_uri=photos.signed_logo_uri(o.id, o.logo_key), shifts=o.shifts)
             for o in orgs]
 
 

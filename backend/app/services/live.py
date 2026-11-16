@@ -41,7 +41,7 @@ TOPICS = ("notification", "doses", "tasks", "records", "people", "roles", "compa
 TOPIC_OF_MODEL = {
     "Reminder": "doses", "Medicine": "doses",
     "CareTask": "tasks", "TaskCompletion": "tasks",
-    "RecordEntry": "records", "EntryPhoto": "records", "HealthDocument": "records",
+    "RecordEntry": "records", "EntryPhoto": "records", "HealthDocument": "records", "ShiftNote": "records",
     "User": "people", "UserProfile": "people", "CareLink": "people",
     "UserPermission": "people", "UserPermissionRevocation": "people",
     "Role": "roles", "RolePermission": "roles",
