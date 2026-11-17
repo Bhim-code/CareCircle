@@ -103,8 +103,8 @@ describe('HttpCaregiverDoseService', () => {
     const { service } = await setup(() => { throw new TypeError('Network request failed'); });
     await assert.rejects(service.listForDay('2026-11-10'), (e: ApiError) => e.code === 'network');
   });
-  it('has no way to confirm or skip a dose', () => {
-    assert.deepEqual(Object.getOwnPropertyNames(HttpCaregiverDoseService.prototype).sort(), ['constructor', 'listForDay']);
+  it('has no way to confirm or skip a dose as the patient, only to record it as given or refused', () => {
+    assert.deepEqual(Object.getOwnPropertyNames(HttpCaregiverDoseService.prototype).sort(), ['constructor', 'give', 'listForDay', 'refuse']);
   });
 });
 

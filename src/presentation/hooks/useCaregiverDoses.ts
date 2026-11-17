@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { describeDosesError, sortDoses } from '../../application/caregiverDoses';
+import { applyRecorded, type Recorded } from '../../application/doseRecording';
 import type { PatientDose } from '../../domain/entities/PatientDose';
 import type { ICaregiverDoseService } from '../../domain/services/ICaregiverDoseService';
 
@@ -59,5 +60,10 @@ export function useCaregiverDoses(service: ICaregiverDoseService, day: string, e
   }, [service, day, enabled, attempt]);
 
   const retry = useCallback(() => setAttempt((count) => count + 1), []);
-  return { status, doses, message, retry };
+  /** Shows one dose as given or refused right away, after the server has said yes. */
+  const markRecorded = useCallback(
+    (doseId: string, how: Recorded) => setDoses((current) => applyRecorded(current, doseId, how)),
+    [],
+  );
+  return { status, doses, message, retry, markRecorded };
 }

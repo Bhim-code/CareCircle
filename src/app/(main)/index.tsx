@@ -17,6 +17,8 @@ import { StatusPill } from '@/presentation/components/StatusPill';
 import { TextLink } from '@/presentation/components/TextLink';
 import { InlineLoading } from '@/presentation/components/InlineLoading';
 import { useCaregiverDoses } from '@/presentation/hooks/useCaregiverDoses';
+import { useDoseRecording } from '@/presentation/hooks/useDoseRecording';
+import { MEDICINES_GIVE, hasPermission } from '@/application/permissions';
 import { useNow } from '@/presentation/hooks/useNow';
 import { useAuth } from '@/presentation/providers/AuthProvider';
 import { useTextScale } from '@/presentation/providers/PreferencesProvider';
@@ -58,6 +60,8 @@ export default function HomeScreen() {
   const [doseService] = useState(createCaregiverDoseService);
   const care = useCaregiverDoses(doseService, dayKey(now), isCaregiver);
   const careToday = summarizeToday(care.doses, now);
+  const recording = useDoseRecording(doseService, care.markRecorded);
+  const mayRecord = hasPermission(user?.permissions, MEDICINES_GIVE);
 
   const sections = sectionsFor(user, policy);
 
@@ -155,7 +159,14 @@ export default function HomeScreen() {
         </View>
 
         {isCaregiver ? (
-          <CaregiverDoses status={care.status} doses={care.doses} message={care.message} retry={care.retry} now={now} />
+          <CaregiverDoses
+            status={care.status}
+            doses={care.doses}
+            message={care.message}
+            retry={care.retry}
+            now={now}
+            recording={mayRecord ? recording : undefined}
+          />
         ) : null}
 
         {/* The same sections as the tab bar: a shortcut appears only when the person may use it. */}

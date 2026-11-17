@@ -15,6 +15,18 @@ const ACTIONS: Readonly<Record<string, string>> = {
   'user.activate': 'Turned your account on',
   'user.deactivate': 'Turned your account off',
   'user.company': 'Changed your company',
+  'user.email': 'Changed your email address',
+  'medicines.list': 'Looked at your medicines',
+  'reminders.list': 'Looked at your medicine reminders',
+  'medicine.add': 'Added a medicine',
+  'medicine.change': 'Changed the dosage of a medicine',
+  'medicine.stop': 'Stopped a medicine',
+  'dose.given': 'Recorded that a dose was given',
+  'dose.refused': 'Recorded that a dose was refused',
+  'shiftnotes.list': 'Read the shift notes',
+  'shiftnotes.write': 'Wrote a shift note',
+  'person.view': 'Looked at your details',
+  'caregiver.view': 'Looked at your caregiver’s details',
 };
 
 /** What was done, in plain words. A code the app does not know gets a safe general sentence. */
