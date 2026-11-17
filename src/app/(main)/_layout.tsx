@@ -8,6 +8,7 @@ import {
   createCareTaskService,
   createHealthRecordService,
   createMedicineService,
+  createLiveUpdates,
   createNotificationService,
   createPreferencesStore,
   createPreferencesSync,
@@ -51,6 +52,7 @@ export default function MainLayout() {
   const [careTaskService] = useState(createCareTaskService);
   const [healthRecordService] = useState(createHealthRecordService);
   const [notificationService] = useState(createNotificationService);
+  const [liveUpdates] = useState(createLiveUpdates);
   // A tab appears only when the person may use something in it (see application/navigation).
   // Permissions are checked again in the background, so a tab appears or goes without a new sign-in.
   const { user, policy } = useAuth();
@@ -65,7 +67,7 @@ export default function MainLayout() {
       <RecordEntriesProvider service={entryService}>
       <CareTasksProvider service={careTaskService}>
       <HealthRecordsProvider service={healthRecordService}>
-      <NotificationsProvider service={notificationService}>
+      <NotificationsProvider service={notificationService} live={liveUpdates}>
       <PushRegistration />
       <Tabs
         screenOptions={{
