@@ -14,6 +14,10 @@ import type { IPreferencesStore } from './domain/services/IPreferencesStore';
 import type { IAccessLogService } from './domain/services/IAccessLogService';
 import type { ICaregiverDoseService } from './domain/services/ICaregiverDoseService';
 import type { ISignatureService } from './domain/services/ISignatureService';
+import type { IShiftNoteService } from './domain/services/IShiftNoteService';
+import { DemoShiftNoteService } from './infrastructure/demo/DemoShiftNoteService';
+import { EmptyShiftNoteService } from './infrastructure/supabase/EmptyShiftNoteService';
+import { HttpShiftNoteService } from './infrastructure/http/HttpShiftNoteService';
 import type { IPushEvents } from './domain/services/IPushEvents';
 import type { IPreferencesSync } from './domain/services/IPreferencesSync';
 import type { IProfileService } from './domain/services/IProfileService';
@@ -223,6 +227,13 @@ export function createReminderService(): IReminderService {
     return new HttpReminderService(createApiClient());
   }
   return new EmptyReminderService();
+}
+
+/** Shift notes: kept in memory in development, the backend when its address is set, otherwise nothing. */
+export function createShiftNoteService(): IShiftNoteService {
+  if (shouldUseDemo()) return new DemoShiftNoteService();
+  if (isApiConfigured) return new HttpShiftNoteService(createApiClient());
+  return new EmptyShiftNoteService();
 }
 
 /** The person's initials and signature: kept in memory in development, the backend when its address is set, otherwise nothing. */
