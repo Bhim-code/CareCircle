@@ -7,6 +7,8 @@ export interface Reminder {
   readonly medicineName: string;
   /** When the medicine should be taken, as an ISO date-time string. */
   readonly scheduledAt: string;
+  /** How much to take, as the care team wrote it, or null/missing when nothing was written. */
+  readonly dosage?: string | null;
   /** True only after the person has pressed "I took it". Never guessed. */
   readonly acknowledged: boolean;
   /** True after the person pressed "Skip" on purpose. Not the same as missed. */

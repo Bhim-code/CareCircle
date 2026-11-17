@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { isTestReminder } from '@/application/alarmActions';
 import { remainingRingSeconds } from '@/application/alarmPlan';
+import { dosageText } from '@/application/medicines';
 import { formatTime } from '@/application/reminders';
 import { AppText } from '@/presentation/components/AppText';
 import { Banner } from '@/presentation/components/Banner';
@@ -76,6 +77,7 @@ export default function AlarmScreen() {
         </AppText>
         <AppText variant="title">Time for your medicine</AppText>
         <AppText style={styles.name}>{name}</AppText>
+        {dosageText(reminder?.dosage) ? <AppText>{dosageText(reminder?.dosage)}</AppText> : null}
         {reminder ? (
           <AppText color={colors.inkSoft}>Due at {formatTime(reminder.scheduledAt)}</AppText>
         ) : null}

@@ -46,6 +46,12 @@ async function setup(
 }
 
 describe('HttpReminderService.listForDay', () => {
+  it('keeps the dosage the server sends, and null when there is none or it is blank', async () => {
+    const { service } = await setup(() => json(200, [{ ...METFORMIN, dosage: '500 mg, 1 tablet' }, { ...VITAMIN, dosage: '  ' }, { ...VITAMIN, id: 'r-3' }]));
+    const list = await service.listForDay('u-1', '2026-10-29');
+    assert.deepEqual(list.map((r) => r.dosage), ['500 mg, 1 tablet', null, null]);
+  });
+
   it('asks for the day in the phone time zone and returns the doses', async () => {
     const { service, seen } = await setup(() => json(200, [METFORMIN, VITAMIN]));
     const list = await service.listForDay('u-1', '2026-10-29');

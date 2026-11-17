@@ -1,11 +1,11 @@
 import type { AuthUser } from '../domain/entities/AuthUser';
 import type { IRolePolicy } from '../domain/policies/IRolePolicy';
-import { DOCUMENTS_VIEW, TASKS_VIEW, hasPermission } from './permissions';
+import { DOCUMENTS_VIEW, MEDICINES_MANAGE, TASKS_VIEW, hasPermission } from './permissions';
 import { addableKinds } from './recordEntries';
 
 /** The parts of the app that appear in the tab bar and as shortcuts on Home. */
 export interface Sections {
-  /** Own medicines and reminders: only an account that has reminders (a patient). */
+  /** Own medicines and reminders for a patient; the patients' medicines for anyone with "medicines.manage". */
   readonly medications: boolean;
   /** Care tasks: only with the backend's "tasks.view". */
   readonly tasks: boolean;
@@ -24,7 +24,7 @@ export function sectionsFor(user: AuthUser | null | undefined, policy: IRolePoli
   if (!user || !policy) return NONE;
   const permissions = user.permissions;
   return {
-    medications: policy.can('reminders.manage'),
+    medications: policy.can('reminders.manage') || hasPermission(permissions, MEDICINES_MANAGE),
     tasks: hasPermission(permissions, TASKS_VIEW),
     records:
       policy.can('entries.view') || hasPermission(permissions, DOCUMENTS_VIEW) || addableKinds(permissions).length > 0,

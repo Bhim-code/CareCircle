@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { dosageText } from '@/application/medicines';
 import {
   canAcknowledge,
   formatTime,
@@ -63,6 +64,7 @@ export default function ReminderDetailScreen() {
       ) : (
         <ReminderDetails
           name={reminder.medicineName}
+          dosage={dosageText(reminder.dosage)}
           time={formatTime(reminder.scheduledAt)}
           state={reminderStatus(reminder, now)}
           saving={saving}
@@ -76,6 +78,7 @@ export default function ReminderDetailScreen() {
 
 interface DetailsProps {
   name: string;
+  dosage: string | null;
   time: string;
   state: ReturnType<typeof reminderStatus>;
   saving: boolean;
@@ -83,12 +86,13 @@ interface DetailsProps {
   onConfirm: () => void;
 }
 
-function ReminderDetails({ name, time, state, saving, failed, onConfirm }: DetailsProps) {
+function ReminderDetails({ name, dosage, time, state, saving, failed, onConfirm }: DetailsProps) {
   return (
     <>
       <AppText variant="title" style={styles.title}>
         {name}
       </AppText>
+      {dosage ? <AppText style={styles.dosage}>{dosage}</AppText> : null}
       <AppText color={colors.inkSoft} style={styles.time}>
         Today at {time}
       </AppText>
@@ -110,6 +114,7 @@ function ReminderDetails({ name, time, state, saving, failed, onConfirm }: Detai
 const styles = StyleSheet.create({
   back: { alignItems: 'flex-start' },
   title: { marginTop: spacing.sm, marginBottom: spacing.xs },
+  dosage: { marginBottom: spacing.xs },
   time: { marginBottom: spacing.md },
   help: { marginTop: spacing.lg, marginBottom: spacing.lg },
 });

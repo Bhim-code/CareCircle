@@ -17,11 +17,17 @@ describe('sectionsFor: tabs and Home shortcuts follow the backend', () => {
     assert.deepEqual(sectionsFor(user('patient', PATIENT_DEFAULTS), policyFor('patient')), { medications: true, tasks: true, records: true });
   });
 
-  it('never gives a caregiver the Medications tab, which only holds a patient’s own reminders', () => {
-    const sections = sectionsFor(user('caregiver', CAREGIVER_DEFAULTS), policyFor('caregiver'));
-    assert.equal(sections.medications, false);
-    assert.equal(sections.tasks, true);
-    assert.equal(sections.records, true);
+  it('gives a caregiver the Medications tab only with medicines.manage', () => {
+    const without = sectionsFor(user('caregiver', CAREGIVER_DEFAULTS), policyFor('caregiver'));
+    assert.equal(without.medications, false);
+    const withIt = sectionsFor(user('caregiver', [...CAREGIVER_DEFAULTS, 'medicines.manage']), policyFor('caregiver'));
+    assert.equal(withIt.medications, true);
+    assert.equal(withIt.tasks, true);
+    assert.equal(withIt.records, true);
+  });
+
+  it('keeps the patient’s Medications tab even without medicines.manage', () => {
+    assert.equal(sectionsFor(user('patient', PATIENT_DEFAULTS), policyFor('patient')).medications, true);
   });
 
   it('hides Tasks as soon as a supervisor removes tasks.view', () => {
