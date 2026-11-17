@@ -179,6 +179,13 @@ export default function ProfileScreen() {
         </Card>
       ) : null}
 
+      <Card title="Messages" accent={accent}>
+        <AppText color={colors.inkSoft}>Read the messages about your account, such as a change to what you may do.</AppText>
+        <View style={styles.support}>
+          <Button label="My notifications" variant="secondary" onPress={() => router.push('/notifications')} />
+        </View>
+      </Card>
+
       {hasNotificationChoices ? (
         <Card title="Notifications" accent={accent}>
           {sections.reminderNotifications ? (

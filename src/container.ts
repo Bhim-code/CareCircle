@@ -12,6 +12,7 @@ import type { IHealthRecordService } from './domain/services/IHealthRecordServic
 import type { IMedicineService } from './domain/services/IMedicineService';
 import type { IPreferencesStore } from './domain/services/IPreferencesStore';
 import type { IAccessLogService } from './domain/services/IAccessLogService';
+import type { INotificationService } from './domain/services/INotificationService';
 import type { ICaregiverDoseService } from './domain/services/ICaregiverDoseService';
 import type { IPushEvents } from './domain/services/IPushEvents';
 import type { IPreferencesSync } from './domain/services/IPreferencesSync';
@@ -33,6 +34,9 @@ import { NoopAlarmScheduler } from './infrastructure/notifications/NoopAlarmSche
 import { DemoAccessLogService } from './infrastructure/demo/DemoAccessLogService';
 import { EmptyAccessLogService } from './infrastructure/supabase/EmptyAccessLogService';
 import { HttpAccessLogService } from './infrastructure/http/HttpAccessLogService';
+import { HttpNotificationService } from './infrastructure/http/HttpNotificationService';
+import { DemoNotificationService } from './infrastructure/demo/DemoNotificationService';
+import { EmptyNotificationService } from './infrastructure/supabase/EmptyNotificationService';
 import { DemoCaregiverDoseService } from './infrastructure/demo/DemoCaregiverDoseService';
 import { EmptyCaregiverDoseService } from './infrastructure/supabase/EmptyCaregiverDoseService';
 import { HttpCaregiverDoseService } from './infrastructure/http/HttpCaregiverDoseService';
@@ -261,6 +265,13 @@ export function createAccessLogService(): IAccessLogService {
   if (shouldUseDemo()) return new DemoAccessLogService();
   if (isApiConfigured) return new HttpAccessLogService(createApiClient());
   return new EmptyAccessLogService();
+}
+
+/** The person's notifications: made-up ones in development, the backend when its address is set, otherwise none. */
+export function createNotificationService(): INotificationService {
+  if (shouldUseDemo()) return new DemoNotificationService();
+  if (isApiConfigured) return new HttpNotificationService(createApiClient());
+  return new EmptyNotificationService();
 }
 
 /**
