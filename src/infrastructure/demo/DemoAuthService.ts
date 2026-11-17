@@ -115,6 +115,8 @@ export class DemoAuthService implements IAuthService {
       permissions: demoPermissions(role),
       // A made-up company with no logo, so the home header can be tried without a server.
       ...(role === 'patient' || role === 'caregiver' ? { company: { id: 'demo-company', name: 'Harbour Home Care', logoUri: null } } : {}),
+      // The demo patient can try the invitation flow. (The real backend says false for a patient of a care company.)
+      ...(role === 'patient' ? { canInviteCaregivers: true } : {}),
     };
     this.accounts.set(email, { user, password: DEMO_PASSWORD });
   }

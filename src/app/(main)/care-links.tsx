@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { groupLinks, otherPerson, validateInviteEmail } from '@/application/careLinks';
+import { CARE_COMPANY_ASSIGNS, groupLinks, mayInviteCaregivers, otherPerson, validateInviteEmail } from '@/application/careLinks';
 import { createCareLinkService } from '@/container';
 import type { CareLink } from '@/domain/entities/CareLink';
 import { AppText } from '@/presentation/components/AppText';
@@ -33,6 +33,8 @@ export default function CareLinksScreen() {
 
   // Patients (who may manage caregivers) invite; everyone else only answers invitations.
   const isPatient = policy.can('caregivers.manage');
+  // A patient of a care company does not invite: the company's supervisors assign the caregivers.
+  const mayInvite = mayInviteCaregivers(user);
 
   return (
     <Screen>
@@ -44,11 +46,14 @@ export default function CareLinksScreen() {
       </AppText>
       <AppText color={colors.inkSoft} style={styles.intro}>
         {isPatient
-          ? 'A caregiver you invite can see your records and is told if you miss a medicine. You can remove them at any time.'
+          ? mayInvite
+            ? 'A caregiver you invite can see your records and is told if you miss a medicine. You can remove them at any time.'
+            : 'A caregiver your care company assigns can see your records and is told if you miss a medicine.'
           : 'You can see the records and tasks of the people who have accepted you as their caregiver.'}
       </AppText>
 
-      {isPatient ? <InviteForm ownEmail={user.email} onInvite={invite} /> : null}
+      {isPatient && mayInvite ? <InviteForm ownEmail={user.email} onInvite={invite} /> : null}
+      {isPatient && !mayInvite ? <Banner tone="info">{CARE_COMPANY_ASSIGNS}</Banner> : null}
 
       {status === 'loading' ? (
         <InlineLoading label="Loading…" />
@@ -68,7 +73,7 @@ export default function CareLinksScreen() {
           </AppText>
           {groups.active.length === 0 ? (
             <AppText color={colors.inkSoft}>
-              {isPatient ? 'No caregiver has accepted yet.' : 'No one has accepted you yet. Accept an invitation below, or ask someone to invite you.'}
+              {isPatient ? (mayInvite ? 'No caregiver has accepted yet.' : 'No caregiver has been assigned to you yet.') : 'No one has accepted you yet. Accept an invitation below, or ask someone to invite you.'}
             </AppText>
           ) : (
             groups.active.map((link) => (

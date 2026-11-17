@@ -18,6 +18,7 @@ import { TextLink } from '@/presentation/components/TextLink';
 import { InlineLoading } from '@/presentation/components/InlineLoading';
 import { useCaregiverDoses } from '@/presentation/hooks/useCaregiverDoses';
 import { useNow } from '@/presentation/hooks/useNow';
+import { mayInviteCaregivers } from '@/application/careLinks';
 import { useAuth } from '@/presentation/providers/AuthProvider';
 import { useTextScale } from '@/presentation/providers/PreferencesProvider';
 import { useTodaysReminders } from '@/presentation/providers/RemindersProvider';
@@ -203,7 +204,11 @@ export default function HomeScreen() {
           <Update
             icon="people-outline"
             title="Your caregivers"
-            text="Invite a caregiver, or see who has accepted, in Profile > Manage my caregivers."
+            text={
+              user && !mayInviteCaregivers(user)
+                ? 'Your care company assigns your caregivers. See who they are in Profile > My caregivers.'
+                : 'Invite a caregiver, or see who has accepted, in Profile > Manage my caregivers.'
+            }
           />
         </Can>
         <Can permission="alerts.receive">
