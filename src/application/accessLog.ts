@@ -26,6 +26,7 @@ const ROLES: Readonly<Record<string, string>> = {
   patient: 'Patient',
   caregiver: 'Caregiver',
   supervisor: 'Supervisor',
+  manager: 'Manager',
   admin: 'Administrator',
 };
 
