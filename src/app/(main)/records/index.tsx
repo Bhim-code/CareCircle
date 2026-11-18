@@ -35,6 +35,7 @@ import { AppText } from '@/presentation/components/AppText';
 import { Banner } from '@/presentation/components/Banner';
 import { Button } from '@/presentation/components/Button';
 import { Can } from '@/presentation/components/Can';
+import { CATEGORY_ICON } from '@/presentation/components/icons';
 import { Card } from '@/presentation/components/Card';
 import { EntryCard } from '@/presentation/components/EntryCard';
 import { FilterChips } from '@/presentation/components/FilterChips';
@@ -280,7 +281,7 @@ function RecordsList({ accent, canAdd }: { accent: string; canAdd: boolean }) {
             accessibilityLabel={`${record.title}, ${categoryLabel(record.category)}. Opens the document.`}
             onPress={() => router.push({ pathname: '/records/document', params: { id: record.id } })}
           >
-            <Card title={record.title} accent={accent}>
+            <Card title={record.title} icon={CATEGORY_ICON[record.category]} accent={accent}>
               <AppText>{categoryLabel(record.category)}</AppText>
               <AppText variant="caption" color={colors.inkSoft}>
                 {formatRecordDate(record.recordedOn)} · {fileSummary(record)}

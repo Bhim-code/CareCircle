@@ -42,7 +42,8 @@ const createStyles = (colors: Palette) => StyleSheet.create({
     backgroundColor: colors.paper,
     borderRadius: radius.card,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.hairline,
+    boxShadow: colors.lift,
     padding: spacing.md,
   },
 });

@@ -38,6 +38,13 @@ export interface Palette {
   successTint: string;
   /** Always white, for text over a photo or a dark overlay. */
   white: string;
+  /**
+   * Depth, one system for the whole app. The light look lifts cards with a soft shadow; the dark look
+   * cannot show shadows on dark surfaces, so it separates them with a thin border instead.
+   */
+  lift: string;
+  /** The hairline around a card, tile or field that sits on the page. */
+  hairline: string;
 }
 
 /** The light look. */
@@ -58,6 +65,8 @@ export const lightColors: Palette = {
   success: '#1E7B4F',
   successTint: '#E3F4EA',
   white: '#FFFFFF',
+  lift: '0px 1px 2px rgba(20, 35, 43, 0.05), 0px 8px 20px rgba(20, 35, 43, 0.07)',
+  hairline: '#DFE9ED',
 };
 
 /** The dark look: deep blue-grey surfaces with light text, and brighter accents so they still read on dark. */
@@ -78,12 +87,14 @@ export const darkColors: Palette = {
   success: '#6FD3A0',
   successTint: '#14301F',
   white: '#FFFFFF',
+  lift: '0px 0px 0px rgba(0, 0, 0, 0)',
+  hairline: '#2A404C',
 };
 
 export const spacing = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xxl: 48 } as const;
 
 /** Different corner radii for different jobs, not one radius everywhere. */
-export const radius = { field: 10, button: 14, card: 20, pill: 999 } as const;
+export const radius = { field: 10, button: 14, card: 20, tile: 24, pill: 999 } as const;
 
 export const touchTarget = 56;
 
