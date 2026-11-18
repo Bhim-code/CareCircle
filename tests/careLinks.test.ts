@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { describeCareLinkError, groupLinks, otherPerson, validateInviteEmail } from '../src/application/careLinks';
+import { CARE_COMPANY_ASSIGNS, describeCareLinkError, groupLinks, mayInviteCaregivers, otherPerson, validateInviteEmail } from '../src/application/careLinks';
 import type { CareLink } from '../src/domain/entities/CareLink';
 import { DemoCareLinkService } from '../src/infrastructure/demo/DemoCareLinkService';
 import { DEMO_CAREGIVER_ID, DEMO_PATIENT_ID } from '../src/infrastructure/demo/demoIds';
@@ -143,5 +143,21 @@ describe('DemoCareLinkService', () => {
     await service.remove(DEMO_CAREGIVER_ID, accepted.id);
     assert.equal((await service.list(DEMO_CAREGIVER_ID)).some((l) => l.id === accepted.id), false);
     await assert.rejects(service.remove(DEMO_CAREGIVER_ID, accepted.id));
+  });
+});
+
+describe('who may invite a caregiver', () => {
+  it('lets a patient invite unless the backend says no', () => {
+    assert.equal(mayInviteCaregivers({ canInviteCaregivers: true }), true);
+    assert.equal(mayInviteCaregivers({}), true);
+  });
+  it('hides the invite form when a care company assigns the caregivers', () => {
+    assert.equal(mayInviteCaregivers({ canInviteCaregivers: false }), false);
+  });
+  it('explains a refusal with the server\'s own sentence, or the app\'s when it sent none', () => {
+    const sent = 'Your care company assigns your caregivers. Ask your supervisor.';
+    assert.equal(describeCareLinkError({ status: 403, code: 'linked_by_supervisor', message: sent }), sent);
+    assert.equal(describeCareLinkError({ status: 403, code: 'linked_by_supervisor' }), CARE_COMPANY_ASSIGNS);
+    assert.equal(describeCareLinkError({ status: 403 }), 'Your account is not allowed to do this.');
   });
 });

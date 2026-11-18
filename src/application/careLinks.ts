@@ -36,6 +36,17 @@ export function otherPerson(link: CareLink, viewerId: string): { name: string; e
 }
 
 /** A sentence for a failed invitation, accept or remove. It reads only `status`, `code`, `message` and `fields`. */
+/** What a patient of a care company sees instead of the invite form. */
+export const CARE_COMPANY_ASSIGNS = 'Your care company assigns your caregivers.';
+
+/**
+ * May this person invite a caregiver from the app? Only when the backend has not said no: a
+ * patient of a care company has their caregivers assigned by the company's supervisors.
+ */
+export function mayInviteCaregivers(user: { readonly canInviteCaregivers?: boolean }): boolean {
+  return user.canInviteCaregivers !== false;
+}
+
 export function describeCareLinkError(error: unknown): string {
   const read = (key: string): unknown =>
     typeof error === 'object' && error !== null ? (error as Record<string, unknown>)[key] : undefined;
@@ -52,6 +63,7 @@ export function describeCareLinkError(error: unknown): string {
   if (code === 'session_expired' || code === 'unauthenticated') return 'Your sign-in has ended. Please sign in again.';
   if (code === 'too_many_requests') return 'Too many tries for now. Please wait a little and try again.';
   if (code === 'already_linked' || status === 409) return 'This person is already invited or linked to you.';
+  if (code === 'linked_by_supervisor') return message || CARE_COMPANY_ASSIGNS;
   if (status === 403) return 'Your account is not allowed to do this.';
   if (status === 404) return 'This invitation or link is no longer there. Refresh the list.';
   if (status === 422 && (firstField || message)) return firstField || message;

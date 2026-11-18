@@ -23,6 +23,7 @@ interface UserDto {
   roleName?: unknown;
   timezone?: unknown;
   company?: unknown;
+  canInviteCaregivers?: unknown;
 }
 
 /** What sign-in and sign-up answer with (SessionOut). */
@@ -47,6 +48,11 @@ function readCompany(value: unknown, absoluteUrl: (link: string) => string): Use
   if (typeof row.id !== 'string' || typeof row.name !== 'string' || row.name.trim() === '') return undefined;
   const logo = typeof row.logoUri === 'string' && row.logoUri.trim() !== '' ? absoluteUrl(row.logoUri) : null;
   return { id: row.id, name: row.name.trim(), logoUri: logo };
+}
+
+/** The answer to "may this patient invite a caregiver?" from /me. Anything but true or false means the backend did not say. */
+function readCanInvite(value: unknown): boolean | undefined {
+  return typeof value === 'boolean' ? value : undefined;
 }
 
 /** The phone's own time zone, such as America/St_Johns. Undefined if the phone will not say. */
@@ -199,7 +205,14 @@ export class HttpAuthService implements IAuthService {
       const permissions = readPermissions(me.permissions);
       const roleName = typeof me.roleName === 'string' && me.roleName.trim() !== '' ? me.roleName.trim() : undefined;
       const company = readCompany(me.company, (link) => this.api.absoluteUrl(link));
-      return { ...user, ...(permissions ? { permissions } : {}), ...(roleName ? { roleName } : {}), ...(company ? { company } : {}) };
+      const canInviteCaregivers = readCanInvite(me.canInviteCaregivers);
+      return {
+        ...user,
+        ...(permissions ? { permissions } : {}),
+        ...(roleName ? { roleName } : {}),
+        ...(company ? { company } : {}),
+        ...(canInviteCaregivers !== undefined ? { canInviteCaregivers } : {}),
+      };
     } catch {
       return user;
     }
@@ -232,6 +245,7 @@ export class HttpAuthService implements IAuthService {
     const roleName = typeof dto.roleName === 'string' && dto.roleName.trim() !== '' ? dto.roleName.trim() : undefined;
     const company = readCompany(dto.company, (link) => this.api.absoluteUrl(link));
     const timezone = typeof dto.timezone === 'string' && dto.timezone.trim() !== '' ? dto.timezone.trim() : undefined;
+    const canInviteCaregivers = readCanInvite(dto.canInviteCaregivers);
     return {
       id: dto.id,
       email: dto.email,
@@ -241,6 +255,7 @@ export class HttpAuthService implements IAuthService {
       ...(roleName ? { roleName } : {}),
       ...(timezone ? { timezone } : {}),
       ...(company ? { company } : {}),
+      ...(canInviteCaregivers !== undefined ? { canInviteCaregivers } : {}),
     };
   }
 

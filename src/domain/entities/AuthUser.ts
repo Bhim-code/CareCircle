@@ -29,6 +29,11 @@ export interface AuthUser {
   readonly timezone?: string;
   /** The company the person belongs to (from GET /me). Missing when they have none. */
   readonly company?: UserCompany;
+  /**
+   * Whether a patient may invite a caregiver from the app (from GET /me). False when a care company
+   * assigns the caregivers. Missing when the backend did not say, which keeps the invite form.
+   */
+  readonly canInviteCaregivers?: boolean;
 }
 
 /** A person whose account has a role, so they may use the app. */

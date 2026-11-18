@@ -201,6 +201,18 @@ describe('HttpAuthService current user and sign-out', () => {
     assert.deepEqual(user, { id: 'u-1', email: 'ana@example.org', name: 'Ana', role: 'patient', timezone: 'America/St_Johns' });
   });
 
+  it('knows after a restart that a care company assigns the patient\'s caregivers', async () => {
+    const first = setup((s) => (s.path === '/auth/sign-in' ? json(200, sessionFor('patient')) : json(200, sessionFor('patient').user)));
+    await first.service.signIn('ana@example.org', 'demo1234');
+    const api = new ApiClient({
+      baseUrl: BASE,
+      tokens: new TokenStore(first.storage),
+      fetch: (async () => json(200, { ...sessionFor('patient').user, canInviteCaregivers: false })) as unknown as typeof fetch,
+    });
+    const user = await new HttpAuthService(api).getCurrentUser();
+    assert.equal(user?.canInviteCaregivers, false);
+  });
+
   it('reads the company and its logo from /me, and makes a relative logo link absolute', async () => {
     const { service } = await setup((s) =>
       s.path === '/auth/sign-in'
@@ -235,6 +247,18 @@ describe('HttpAuthService current user and sign-out', () => {
       const user = await service.signIn('ana@demo.carecircle.test', 'demo1234');
       assert.equal(user.company, undefined);
       assert.equal(user.role, 'patient');
+    }
+  });
+
+  it('reads whether the patient may invite a caregiver from /me', async () => {
+    for (const [sent, expected] of [[false, false], [true, true], ['no', undefined], [undefined, undefined]] as const) {
+      const { service } = await setup((s) =>
+        s.path === '/auth/sign-in'
+          ? json(200, sessionFor('patient'))
+          : json(200, { ...sessionFor('patient').user, permissions: ['tasks.view'], ...(sent === undefined ? {} : { canInviteCaregivers: sent }) }),
+      );
+      const user = await service.signIn('ana@demo.carecircle.test', 'demo1234');
+      assert.equal(user.canInviteCaregivers, expected, String(sent));
     }
   });
 

@@ -19,6 +19,7 @@ import { TextLink } from '@/presentation/components/TextLink';
 import { ToggleRow } from '@/presentation/components/ToggleRow';
 import { useSubmit } from '@/presentation/hooks/useSubmit';
 import { useAlarms } from '@/presentation/providers/AlarmProvider';
+import { mayInviteCaregivers } from '@/application/careLinks';
 import { useAuth } from '@/presentation/providers/AuthProvider';
 import { SNOOZE_CHOICES } from '@/domain/entities/UserPreferences';
 import { usePreferences } from '@/presentation/providers/PreferencesProvider';
@@ -159,12 +160,14 @@ export default function ProfileScreen() {
       <Card title={sections.caregiverContacts ? 'Your caregivers' : 'People you care for'} accent={accent}>
         <AppText color={colors.inkSoft}>
           {sections.caregiverContacts
-            ? 'Invite caregivers by email, see who has accepted, and remove anyone you no longer want to see your records.'
+            ? mayInviteCaregivers(user)
+              ? 'Invite caregivers by email, see who has accepted, and remove anyone you no longer want to see your records.'
+              : 'Your care company assigns your caregivers. See who looks after you.'
             : 'See the people who have accepted you as their caregiver, and answer invitations.'}
         </AppText>
         <View style={styles.support}>
           <Button
-            label={sections.caregiverContacts ? 'Manage my caregivers' : 'See my clients and invitations'}
+            label={sections.caregiverContacts ? (mayInviteCaregivers(user) ? 'Manage my caregivers' : 'My caregivers') : 'See my clients and invitations'}
             variant="secondary"
             onPress={() => router.push('/care-links')}
           />
