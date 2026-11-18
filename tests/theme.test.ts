@@ -97,7 +97,10 @@ describe('the light and dark palettes', () => {
       }
     });
     it(`${name}: every colour is a "#RRGGBB" value`, () => {
-      for (const [key, value] of Object.entries(palette)) assert.match(value, /^#[0-9A-Fa-f]{6}$/, key);
+      for (const [key, value] of Object.entries(palette)) {
+        if (key === 'lift') continue; // a shadow, not a colour
+        assert.match(value, /^#[0-9A-Fa-f]{6}$/, key);
+      }
     });
   }
   it('has the same colour names in both looks', () => {

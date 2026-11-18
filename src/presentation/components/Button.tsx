@@ -1,8 +1,10 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { radius, spacing, touchTarget, typography, type Palette } from '../theme/theme';
 import { useColors } from '../providers/ThemeProvider';
 import { AppText } from './AppText';
+import type { IconName } from './icons';
 import { LoadingDots } from './LoadingDots';
 
 type Variant = 'primary' | 'secondary' | 'danger';
@@ -11,6 +13,8 @@ interface ButtonProps {
   label: string;
   onPress: () => void;
   variant?: Variant;
+  /** An icon before the label. The label still says everything; the icon only helps recognition. */
+  icon?: IconName;
   loading?: boolean;
   disabled?: boolean;
 }
@@ -42,6 +46,7 @@ export function Button({
   label,
   onPress,
   variant = 'primary',
+  icon,
   loading = false,
   disabled = false,
 }: ButtonProps) {
@@ -69,9 +74,12 @@ export function Button({
         {loading ? (
           <LoadingDots size={8} color={colorsFor.text} announce={false} />
         ) : (
-          <AppText style={typography.label} color={colorsFor.text}>
-            {label}
-          </AppText>
+          <View style={styles.labelRow}>
+            {icon ? <Ionicons name={icon} size={22} color={colorsFor.text} accessible={false} /> : null}
+            <AppText style={typography.label} color={colorsFor.text}>
+              {label}
+            </AppText>
+          </View>
         )}
       </View>
     </Pressable>
@@ -87,4 +95,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   content: { alignItems: 'center', justifyContent: 'center' },
+  labelRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
 });

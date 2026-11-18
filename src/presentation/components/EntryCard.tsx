@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import React from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import {
@@ -12,6 +13,7 @@ import { radius, spacing, type Palette } from '../theme/theme';
 import { useColors, useStyles } from '../providers/ThemeProvider';
 import { AppText } from './AppText';
 import { Button } from './Button';
+import { KIND_ICON } from './icons';
 
 /** Colour of the left edge. The kind is always written out too, so colour is never the only clue. */
 const kindAccentFor = (colors: Palette): Record<EntryKind, { edge: string; tint: string; text: string }> => ({
@@ -51,6 +53,7 @@ export function EntryCard({ entry, onEdit }: EntryCardProps) {
   return (
     <View style={[styles.card, { borderLeftColor: look.edge }]}>
       <View style={[styles.pill, { backgroundColor: look.tint }]}>
+        <Ionicons name={KIND_ICON[entry.kind]} size={16} color={look.text} accessible={false} />
         <AppText variant="caption" color={look.text} style={styles.pillText}>
           {KIND_LABEL[entry.kind]}
         </AppText>
@@ -84,6 +87,7 @@ export function EntryCard({ entry, onEdit }: EntryCardProps) {
       </AppText>
       {edited ? (
         <View style={styles.edited}>
+          <Ionicons name="create-outline" size={16} color={colors.amber} accessible={false} />
           <AppText variant="caption" color={colors.amber} style={styles.pillText}>
             {edited}
           </AppText>
@@ -92,7 +96,7 @@ export function EntryCard({ entry, onEdit }: EntryCardProps) {
 
       {onEdit ? (
         <View style={styles.editRow}>
-          <Button label="Edit" variant="secondary" onPress={onEdit} />
+          <Button label="Edit" icon="create-outline" variant="secondary" onPress={onEdit} />
         </View>
       ) : null}
     </View>
@@ -104,13 +108,17 @@ const createStyles = (colors: Palette) => StyleSheet.create({
     backgroundColor: colors.paper,
     borderRadius: radius.card,
     borderWidth: 1,
-    borderColor: colors.line,
-    borderLeftWidth: 6,
+    borderColor: colors.hairline,
+    borderLeftWidth: 4,
     padding: spacing.lg,
     marginBottom: spacing.md,
+    boxShadow: colors.lift,
   },
   pill: {
     alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.sm + 2,
     paddingVertical: spacing.xs,
@@ -130,6 +138,9 @@ const createStyles = (colors: Palette) => StyleSheet.create({
   meta: { marginTop: spacing.md },
   edited: {
     alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
     backgroundColor: colors.amberTint,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.sm + 2,

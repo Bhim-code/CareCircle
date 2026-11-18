@@ -7,6 +7,7 @@ import { AppText } from '@/presentation/components/AppText';
 import { Banner } from '@/presentation/components/Banner';
 import { Button } from '@/presentation/components/Button';
 import { Card } from '@/presentation/components/Card';
+import { CATEGORY_ICON } from '@/presentation/components/icons';
 import { Screen } from '@/presentation/components/Screen';
 import { TextLink } from '@/presentation/components/TextLink';
 import { InlineLoading } from '@/presentation/components/InlineLoading';
@@ -88,7 +89,7 @@ export default function DocumentScreen() {
           <AppText variant="title" style={styles.title}>
             {record.title}
           </AppText>
-          <Card title={categoryLabel(record.category)}>
+          <Card title={categoryLabel(record.category)} icon={CATEGORY_ICON[record.category]}>
             <AppText color={colors.inkSoft}>{formatRecordDate(record.recordedOn)}</AppText>
             <AppText variant="caption" color={colors.inkSoft}>
               {fileSummary(record)}

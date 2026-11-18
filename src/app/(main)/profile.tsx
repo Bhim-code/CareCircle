@@ -156,13 +156,13 @@ export default function ProfileScreen() {
 
       {saveFailed ? <Banner tone="error">We could not save that change. Please try again.</Banner> : null}
 
-      <Card title="Your details" accent={accent}>
+      <Card title="Your details" icon="person-circle-outline" accent={accent}>
         <NameRow name={user.name} />
         <DetailRow label="Email" value={user.email} />
         <DetailRow label="Account type" value={user.roleName ?? policy.displayName} />
       </Card>
 
-      <Card title={sections.caregiverContacts ? 'Your caregivers' : 'People you care for'} accent={accent}>
+      <Card title={sections.caregiverContacts ? 'Your caregivers' : 'People you care for'} icon="people-outline" accent={accent}>
         <AppText color={colors.inkSoft}>
           {sections.caregiverContacts
             ? mayInviteCaregivers(user)
@@ -189,7 +189,7 @@ export default function ProfileScreen() {
       ) : null}
 
       {sections.caregiverContacts ? (
-        <Card title="Privacy" accent={accent}>
+        <Card title="Privacy" icon="shield-checkmark-outline" accent={accent}>
           <AppText color={colors.inkSoft}>See who has looked at your records, and when.</AppText>
           <View style={styles.support}>
             <Button label="Who has viewed my records" variant="secondary" onPress={() => router.push('/access-log')} />
@@ -197,7 +197,7 @@ export default function ProfileScreen() {
         </Card>
       ) : null}
 
-      <Card title="Appearance" accent={accent}>
+      <Card title="Appearance" icon="contrast-outline" accent={accent}>
         <AppText color={colors.inkSoft}>Choose how CareCircle looks. "Match my phone" follows the phone's light or dark setting.</AppText>
         <View style={styles.support}>
           <FilterChips
@@ -209,7 +209,7 @@ export default function ProfileScreen() {
         </View>
       </Card>
 
-      <Card title="Messages" accent={accent}>
+      <Card title="Messages" icon="mail-outline" accent={accent}>
         <AppText color={colors.inkSoft}>Read the messages about your account, such as a change to what you may do.</AppText>
         <View style={styles.support}>
           <Button label="My notifications" variant="secondary" onPress={() => router.push('/notifications')} />
@@ -217,7 +217,7 @@ export default function ProfileScreen() {
       </Card>
 
       {hasNotificationChoices ? (
-        <Card title="Notifications" accent={accent}>
+        <Card title="Notifications" icon="notifications-outline" accent={accent}>
           {sections.reminderNotifications ? (
             <ToggleRow
               label="Medicine alarms"
@@ -301,7 +301,7 @@ export default function ProfileScreen() {
         </Card>
       ) : null}
 
-      <Card title="Accessibility" accent={accent}>
+      <Card title="Accessibility" icon="accessibility-outline" accent={accent}>
         <ToggleRow
           label="Larger text"
           description="Makes the words in CareCircle bigger."
@@ -314,7 +314,7 @@ export default function ProfileScreen() {
         </AppText>
       </Card>
 
-      <Card title="Help and support" accent={accent}>
+      <Card title="Help and support" icon="help-buoy-outline" accent={accent}>
         <DetailRow
           label="What if I miss a reminder?"
           value="Once reminders are on, the caregivers linked to a patient are told when a dose is not confirmed, so someone can check on them."
