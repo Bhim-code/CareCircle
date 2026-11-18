@@ -11,6 +11,7 @@ export const TASKS_VIEW = 'tasks.view';
 export const TASKS_COMPLETE = 'tasks.complete';
 export const DOCUMENTS_VIEW = 'documents.view';
 export const DOCUMENTS_UPLOAD = 'documents.upload';
+export const MEDICINES_GIVE = 'medicines.give';
 
 /** Whether the person may do something. A missing list means nothing is allowed. */
 export function hasPermission(permissions: readonly string[] | undefined, permission: string): boolean {
