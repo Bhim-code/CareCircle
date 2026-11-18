@@ -16,6 +16,7 @@ import { ShortcutTile } from '@/presentation/components/ShortcutTile';
 import { StatusPill } from '@/presentation/components/StatusPill';
 import { TextLink } from '@/presentation/components/TextLink';
 import { InlineLoading } from '@/presentation/components/InlineLoading';
+import { NotificationsLink } from '@/presentation/components/NotificationsLink';
 import { useCaregiverDoses } from '@/presentation/hooks/useCaregiverDoses';
 import { useDoseRecording } from '@/presentation/hooks/useDoseRecording';
 import { MEDICINES_GIVE, hasPermission } from '@/application/permissions';
@@ -98,6 +99,7 @@ export default function HomeScreen() {
       </View>
 
       <View style={[styles.column, styles.body]}>
+        <NotificationsLink />
         {isPatient ? <AlarmPermissionNotice /> : null}
         <View style={styles.summary}>
           <AppText variant="label" color={colors.inkSoft}>

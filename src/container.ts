@@ -12,6 +12,8 @@ import type { IHealthRecordService } from './domain/services/IHealthRecordServic
 import type { IMedicineService } from './domain/services/IMedicineService';
 import type { IPreferencesStore } from './domain/services/IPreferencesStore';
 import type { IAccessLogService } from './domain/services/IAccessLogService';
+import type { INotificationService } from './domain/services/INotificationService';
+import type { ILiveUpdates } from './domain/services/ILiveUpdates';
 import type { ICaregiverDoseService } from './domain/services/ICaregiverDoseService';
 import type { ISignatureService } from './domain/services/ISignatureService';
 import type { IShiftNoteService } from './domain/services/IShiftNoteService';
@@ -38,6 +40,11 @@ import { NoopAlarmScheduler } from './infrastructure/notifications/NoopAlarmSche
 import { DemoAccessLogService } from './infrastructure/demo/DemoAccessLogService';
 import { EmptyAccessLogService } from './infrastructure/supabase/EmptyAccessLogService';
 import { HttpAccessLogService } from './infrastructure/http/HttpAccessLogService';
+import { HttpNotificationService } from './infrastructure/http/HttpNotificationService';
+import { HttpLiveUpdates } from './infrastructure/http/HttpLiveUpdates';
+import { EmptyLiveUpdates } from './infrastructure/http/EmptyLiveUpdates';
+import { DemoNotificationService } from './infrastructure/demo/DemoNotificationService';
+import { EmptyNotificationService } from './infrastructure/supabase/EmptyNotificationService';
 import { DemoCaregiverDoseService } from './infrastructure/demo/DemoCaregiverDoseService';
 import { DemoSignatureService } from './infrastructure/demo/DemoSignatureService';
 import { EmptySignatureService } from './infrastructure/supabase/EmptySignatureService';
@@ -283,6 +290,19 @@ export function createAccessLogService(): IAccessLogService {
   if (shouldUseDemo()) return new DemoAccessLogService();
   if (isApiConfigured) return new HttpAccessLogService(createApiClient());
   return new EmptyAccessLogService();
+}
+
+/** The person's notifications: made-up ones in development, the backend when its address is set, otherwise none. */
+export function createNotificationService(): INotificationService {
+  if (shouldUseDemo()) return new DemoNotificationService();
+  if (isApiConfigured) return new HttpNotificationService(createApiClient());
+  return new EmptyNotificationService();
+}
+
+/** The live line that says when something changed: only the backend has one. */
+export function createLiveUpdates(): ILiveUpdates {
+  if (shouldUseDemo() || !isApiConfigured) return new EmptyLiveUpdates();
+  return new HttpLiveUpdates(createApiClient());
 }
 
 /**

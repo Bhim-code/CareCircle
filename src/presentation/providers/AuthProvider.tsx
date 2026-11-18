@@ -58,6 +58,8 @@ export interface AuthContextValue {
   checkApproval(): Promise<ApprovalCheck>;
   /** Shows a name the person just saved, without signing in again. */
   applyName(name: string): void;
+  /** Asks the backend now what the person may do, and shows the answer (for example after a notification about permissions). */
+  refreshAccount(): Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -100,40 +102,42 @@ export function AuthProvider({
   const lastLook = useRef(0);
   const looking = useRef(false);
   const signedIn = status === 'signedIn';
+  // Looks at the account now. A failed look changes nothing; a look already running is not doubled.
+  const refreshAccount = useCallback(async () => {
+    const current = accountRef.current;
+    if (looking.current || current === null) return;
+    looking.current = true;
+    lastLook.current = Date.now();
+    try {
+      const result = await checkSession(service, current);
+      if (result.kind === 'changed') apply(result.user);
+      else if (result.kind === 'signedOut') {
+        setSignedOutNotice(ACCOUNT_UPDATED_NOTICE);
+        apply(null);
+      }
+    } finally {
+      looking.current = false;
+    }
+  }, [service, apply]);
+
   useEffect(() => {
     if (!signedIn) return;
     lastLook.current = Date.now();
-    async function look() {
-      const current = accountRef.current;
-      if (looking.current || current === null) return;
-      looking.current = true;
-      lastLook.current = Date.now();
-      try {
-        const result = await checkSession(service, current);
-        if (result.kind === 'changed') apply(result.user);
-        else if (result.kind === 'signedOut') {
-          setSignedOutNotice(ACCOUNT_UPDATED_NOTICE);
-          apply(null);
-        }
-      } finally {
-        looking.current = false;
-      }
-    }
-    const timer = setInterval(() => void look(), SESSION_CHECK_INTERVAL_MS);
+    const timer = setInterval(() => void refreshAccount(), SESSION_CHECK_INTERVAL_MS);
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active' && Date.now() - lastLook.current >= SESSION_CHECK_MIN_GAP_MS) void look();
+      if (state === 'active' && Date.now() - lastLook.current >= SESSION_CHECK_MIN_GAP_MS) void refreshAccount();
     });
     // A refused action (403) can mean a supervisor just took a permission away: look now, so the
     // screen stops offering it, instead of waiting for the next timed look.
     const stopDenied = service.onPermissionDenied?.(() => {
-      if (Date.now() - lastLook.current >= PERMISSION_DENIED_MIN_GAP_MS) void look();
+      if (Date.now() - lastLook.current >= PERMISSION_DENIED_MIN_GAP_MS) void refreshAccount();
     });
     return () => {
       clearInterval(timer);
       subscription.remove();
       stopDenied?.();
     };
-  }, [signedIn, service, apply]);
+  }, [signedIn, service, refreshAccount]);
 
   const user = account !== null && isApproved(account) ? account : null;
   const pendingUser = account !== null && !isApproved(account) ? account : null;
@@ -195,6 +199,7 @@ export function AuthProvider({
       requestPasswordReset: (email) => service.requestPasswordReset(email),
       confirmPasswordReset: (token, newPassword) => service.confirmPasswordReset(token, newPassword),
       applyName: (name) => setAccount((current) => (current === null ? current : { ...current, name })),
+      refreshAccount,
       checkApproval: async () => {
         const result = await checkApproval(service);
         if (result.kind === 'signedOut') {
@@ -207,7 +212,7 @@ export function AuthProvider({
         return result;
       },
     }),
-    [status, user, pendingUser, signedOutNotice, isDemo, demoAccounts, devControls, service, apply, beforeSignOut],
+    [status, user, pendingUser, signedOutNotice, isDemo, demoAccounts, devControls, service, apply, beforeSignOut, refreshAccount],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
