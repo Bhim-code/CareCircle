@@ -27,10 +27,29 @@ const ACTIONS: Readonly<Record<string, string>> = {
   'shiftnotes.write': 'Wrote a shift note',
   'person.view': 'Looked at your details',
   'caregiver.view': 'Looked at your caregiver’s details',
+  'documents.view': 'Opened one of your health documents',
+  'entries.view': 'Read your care notes',
+  'entries.export': 'Downloaded your care notes',
+  'reminders.view': 'Looked at your medicine doses',
+  'reminders.export': 'Downloaded your medicine doses',
+  'export.medication': 'Downloaded your medication record',
+  'export.tasks': 'Downloaded your care task record',
+  'export.shift-notes': 'Downloaded your shift notes',
+  'shiftnotes.correct': 'Corrected a shift note',
+  'links.add': 'Linked a caregiver to you',
+  'links.remove': 'Removed a caregiver from you',
+  'users.list': 'Looked at the list of people',
+  'admin.denied': 'Was not allowed into the staff panel',
+  'admin.change.denied': 'Was not allowed to make a change',
 };
+
+/** Actions the backend writes, which the app must be able to describe. Exported for tests. */
+export const KNOWN_ACTIONS: readonly string[] = Object.keys(ACTIONS);
 
 /** What was done, in plain words. A code the app does not know gets a safe general sentence. */
 export function describeAction(action: string): string {
+  // A refused staff action is logged as "denied:<permission>".
+  if (action.startsWith('denied:')) return 'Was not allowed to do something';
   return ACTIONS[action] ?? 'Looked at your information';
 }
 
