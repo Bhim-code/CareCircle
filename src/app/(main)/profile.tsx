@@ -114,7 +114,7 @@ export default function ProfileScreen() {
   const { user, policy, signOut } = useAuth();
   const { preferences, saveFailed, syncPending, update } = usePreferences();
   const { loading, run } = useSubmit();
-  const { permission, askForPermission, sendTestAlarm } = useAlarms();
+  const { permission, askForPermission, batteryRestricted, openBatterySettings, sendTestAlarm } = useAlarms();
   // The test alarm button: idle, working while it is being set, then "set" until it has rung.
   const [testRingsAt, setTestRingsAt] = useState<Date | null>(null);
   const [testBusy, setTestBusy] = useState(false);
@@ -255,6 +255,18 @@ export default function ProfileScreen() {
                   <Button
                     label={permission === 'denied' ? 'Open phone settings' : 'Allow medicine alarms'}
                     onPress={() => void askForPermission()}
+                  />
+                </View>
+              ) : null}
+              {permission === 'granted' && batteryRestricted ? (
+                <View style={styles.support}>
+                  <Banner tone="info">
+                    {'Battery saving can make medicine alarms late or silent on this phone. In the phone\'s settings, set CareCircle\'s battery use to "Unrestricted" (some phones call it "Don\'t optimise").'}
+                  </Banner>
+                  <Button
+                    label="Open battery settings"
+                    variant="secondary"
+                    onPress={() => void openBatterySettings()}
                   />
                 </View>
               ) : null}

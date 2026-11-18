@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { AppState } from 'react-native';
 import React, {
   createContext,
   useCallback,
@@ -10,7 +11,7 @@ import React, {
   type ReactNode,
 } from 'react';
 import { isTestReminder, type AlarmEvent } from '../../application/alarmActions';
-import { DEFAULT_ALARM, planRings, planSnooze, type AlarmSettings } from '../../application/alarmPlan';
+import { DEFAULT_ALARM, daysToPlan, planRings, planSnooze, type AlarmSettings } from '../../application/alarmPlan';
 import { dayKey } from '../../application/reminders';
 import type { Reminder } from '../../domain/entities/Reminder';
 import type { AlarmLook, AlarmPermission, IAlarmScheduler } from '../../domain/services/IAlarmScheduler';
@@ -27,6 +28,10 @@ export interface AlarmContextValue {
   readonly permission: AlarmPermission;
   /** Asks the phone for permission, or opens its settings if the person already said no. */
   askForPermission(): Promise<void>;
+  /** True when Android's battery saving may delay or silence the alarms. */
+  readonly batteryRestricted: boolean;
+  /** Opens the phone's battery settings for CareCircle; checked again on coming back. */
+  openBatterySettings(): Promise<void>;
   /** Schedules a pretend dose to ring in 30 seconds. Returns the time it will ring. */
   sendTestAlarm(): Promise<Date>;
   /** Each returns true when it worked. They stop the remaining rings for that dose. */
@@ -40,14 +45,11 @@ const AlarmContext = createContext<AlarmContextValue | null>(null);
 
 interface AlarmProviderProps {
   scheduler: IAlarmScheduler;
-  /** Used to also load tomorrow's doses, so tomorrow morning's alarm is already set tonight. */
+  /** Used to also load the coming days' doses, so their alarms are already on the phone. */
   reminderService: IReminderService;
   children: ReactNode;
 }
 
-function tomorrowOf(now: Date): string {
-  return dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
-}
 
 function openAlarmScreen(
   event: { reminderId: string; medicineName: string; fireAt: number | null },
@@ -75,15 +77,16 @@ export function AlarmProvider({ scheduler, reminderService, children }: AlarmPro
   const { preferences } = usePreferences();
   const { status: todayStatus, reminders: today, acknowledge, skip } = useTodaysReminders();
   const now = useNow();
-  // Changes when a medicine is added or stopped, so tomorrow's alarms are planned again.
+  // Changes when a medicine is added or stopped, so the coming days' alarms are planned again.
   const { changeCount: medicineChanges } = useMedicineList();
 
   const enabled = Boolean(user && policy?.can('reminders.acknowledge'));
   const [permission, setPermission] = useState<AlarmPermission>('undetermined');
   // Bumped each time setup finishes, so the alarms are set again after a clean-up.
   const [setupRound, setSetupRound] = useState(0);
-  // null until loaded. If loading fails it stays null, so alarms already on the phone are kept.
-  const [tomorrow, setTomorrow] = useState<readonly Reminder[] | null>(null);
+  // The doses of the coming days (a week). null until loaded. If loading fails it stays
+  // null, so alarms already on the phone are kept.
+  const [ahead, setAhead] = useState<readonly Reminder[] | null>(null);
 
   const settings: AlarmSettings = useMemo(
     () => ({ ...DEFAULT_ALARM, snoozeMinutes: preferences.snoozeMinutes }),
@@ -114,31 +117,31 @@ export function AlarmProvider({ scheduler, reminderService, children }: AlarmPro
     };
   }, [scheduler, enabled]);
 
-  // Tomorrow's doses, reloaded when the date changes.
-  const tomorrowKey = tomorrowOf(now);
+  // The coming week's doses, reloaded when the date changes, so alarms keep ringing
+  // even if the app is not opened for days.
+  const todayKey = dayKey(now);
   useEffect(() => {
     if (!enabled || !user) return;
     let active = true;
-    reminderService
-      .listForDay(user.id, tomorrowKey)
-      .then((loaded) => active && setTomorrow(loaded))
+    Promise.all(daysToPlan(new Date()).map((day) => reminderService.listForDay(user.id, day)))
+      .then((days) => active && setAhead(days.flat()))
       .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [reminderService, enabled, user, tomorrowKey, medicineChanges]);
+  }, [reminderService, enabled, user, todayKey, medicineChanges]);
 
   // Keep the phone's waiting alarms matching the doses.
   const wantAlarms = enabled && preferences.reminderNotifications && permission === 'granted';
   useEffect(() => {
     if (!enabled || permission === 'unavailable') return;
     // Never clear alarms just because the doses have not loaded (or could not load).
-    if (todayStatus !== 'ready' || tomorrow === null) return;
-    const all = [...today, ...tomorrow];
+    if (todayStatus !== 'ready' || ahead === null) return;
+    const all = [...today, ...ahead];
     const answered = new Set(all.filter((item) => item.acknowledged || item.skipped).map((item) => item.id));
     const rings = wantAlarms ? planRings(all, new Date(), settings) : [];
     scheduler.sync(rings, look, answered).catch(() => undefined);
-  }, [scheduler, enabled, permission, setupRound, wantAlarms, todayStatus, today, tomorrow, settings, look]);
+  }, [scheduler, enabled, permission, setupRound, wantAlarms, todayStatus, today, ahead, settings, look]);
 
   // Signing out or switching the alarms off clears everything waiting.
   useEffect(() => {
@@ -182,6 +185,29 @@ export function AlarmProvider({ scheduler, reminderService, children }: AlarmPro
     setPermission(await scheduler.getPermission());
   }, [scheduler]);
 
+  // Android's battery saving can hold alarms back. Checked once alarms are allowed,
+  // and again each time the person comes back to the app (for example from Settings).
+  const [batteryRestricted, setBatteryRestricted] = useState(false);
+  const checkBattery = useCallback(() => {
+    scheduler
+      .isBatteryRestricted()
+      .then(setBatteryRestricted)
+      .catch(() => setBatteryRestricted(false));
+  }, [scheduler]);
+  useEffect(() => {
+    if (!enabled || permission !== 'granted') return undefined;
+    checkBattery();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') checkBattery();
+    });
+    return () => subscription.remove();
+  }, [enabled, permission, checkBattery]);
+
+  const openBatterySettings = useCallback(async () => {
+    await scheduler.openBatterySettings();
+    checkBattery();
+  }, [scheduler, checkBattery]);
+
   const sendTestAlarm = useCallback(
     () => scheduler.scheduleTest(look),
     [scheduler, look],
@@ -217,13 +243,15 @@ export function AlarmProvider({ scheduler, reminderService, children }: AlarmPro
     () => ({
       permission,
       askForPermission,
+      batteryRestricted,
+      openBatterySettings,
       sendTestAlarm,
       takeIt,
       skipIt,
       snoozeIt,
       snoozeMinutes: settings.snoozeMinutes,
     }),
-    [permission, askForPermission, sendTestAlarm, takeIt, skipIt, snoozeIt, settings.snoozeMinutes],
+    [permission, askForPermission, batteryRestricted, openBatterySettings, sendTestAlarm, takeIt, skipIt, snoozeIt, settings.snoozeMinutes],
   );
 
   return <AlarmContext.Provider value={value}>{children}</AlarmContext.Provider>;
