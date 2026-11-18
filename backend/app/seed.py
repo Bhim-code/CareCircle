@@ -15,7 +15,8 @@ Creates one company, Harbour Home Care (password for every account: demo1234):
     waiting     pat@ and carl@demo.carecircle.test  (signed up, waiting for a role)
     owner       al@demo.carecircle.test      (admin panel: platform owner, every company)
 and two weeks of medicines, reminders (some missed), documents and records. Then
-app.seed_care_records adds a care team on rotation and five weeks of Bob's signed records.
+app.seed_care_records adds a care team on rotation and five weeks of Bob's signed records,
+and app.seed_more_demo adds four more clients and a full list of medicines for everyone.
 Never run this against a database with real people in it.
 """
 
@@ -226,6 +227,8 @@ def seed() -> None:
 
     from app.seed_care_records import seed_care_records
     seed_care_records()
+    from app.seed_more_demo import seed_more_demo
+    seed_more_demo()
     print(f"Demo data loaded. Every demo account uses the password {PASSWORD!r}:")
     for who in ("ana patient", "bob patient", "sam caregiver", "sue supervisor (full control)",
                 "pat waiting for a role (asked: patient)", "carl waiting for a role (asked: caregiver)",
