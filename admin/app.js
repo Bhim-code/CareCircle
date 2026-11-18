@@ -3009,6 +3009,11 @@ function go(hash, notice) {
   if (location.hash === hash) render(); else location.hash = hash;
 }
 
+// The page you are on, without its tab or filters: switching a patient's tab, or changing a
+// filter, keeps you where you were on the page instead of jumping to the top.
+let shownPage = null;
+const pageOf = (path) => (/^\/patients\/[0-9a-f-]{36}/i.exec(path) || [path])[0];
+
 async function render({ quiet = false } = {}) {
   const root = document.getElementById('app');
   const scrollY = window.scrollY;
@@ -3047,6 +3052,9 @@ async function render({ quiet = false } = {}) {
     if (err.status !== 401 && err.status !== 403) root.replaceChildren(errorBox(err));
     return;
   }
+  const samePage = !quiet && pageOf(path) === shownPage && Boolean(document.getElementById('main'));
+  shownPage = pageOf(path);
+  if (samePage) quiet = true;  // draw the new tab in place, and keep the scroll position
   if (!quiet) root.replaceChildren(shell(path, loading()));
   connectLive();
   if (!quiet) checkNotifications();
@@ -3076,7 +3084,14 @@ async function render({ quiet = false } = {}) {
       ? 'This person does not exist, belongs to another company, or the link is wrong.' : err.message;
     root.replaceChildren(shell(path, [pageTitle('Could not load this page'), errorBox({ message })]));
   }
-  if (quiet) { window.scrollTo(0, scrollY); return; }
+  if (quiet) {
+    window.scrollTo(0, scrollY);
+    if (samePage) {  // keep keyboard users on the tab they chose
+      const tab = document.querySelector('[aria-current="page"][href^="#/patients/"]');
+      if (tab && document.activeElement === document.body) tab.focus({ preventScroll: true });
+    }
+    return;
+  }
   const main = document.getElementById('main');
   if (main && document.activeElement === document.body) main.focus({ preventScroll: true });
 }

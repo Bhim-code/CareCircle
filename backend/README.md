@@ -107,7 +107,15 @@ The seed then runs `python -m app.seed_care_records`, which adds a care team of 
 rotation (`team.urmila.khadka@` and others, with signatures) and about five weeks of Bob
 Fisher's doses given by them, care tasks and a shift note for every shift (one shift has no
 note, one note was written late and one was corrected by Sue), so the export page has a full
-month to show. On a database seeded before this was added, run that command once by itself.
+month to show. Last, `python -m app.seed_more_demo` adds four more clients (Margaret
+O'Neill, Joseph Walsh, Priya Sharma, Elsie Hart, with profile details), a full list of
+realistic medicines for all six clients with about five weeks of doses, the new clients'
+care plans and shift notes. On a database seeded before these were added, run
+`python -m app.seed_care_records` and then `python -m app.seed_more_demo` once.
+
+Demo data ages: after a few days the overview fills with missed doses and tasks. Run
+`python -m app.seed_more_demo` again on any day to bring it up to today (it fills in the
+last two days as if the team had kept working, leaving a few realistic misses).
 
 ## Background jobs
 
