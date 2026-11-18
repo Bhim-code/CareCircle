@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import {
@@ -10,14 +10,17 @@ import {
   type MedicineDraft,
   type MedicineDraftErrors,
 } from '@/application/medicines';
+import { MEDICINES_MANAGE } from '@/application/permissions';
 import { parseTimeText } from '@/application/recordEntries';
 import { AppText } from '@/presentation/components/AppText';
 import { Banner } from '@/presentation/components/Banner';
 import { Button } from '@/presentation/components/Button';
-import { Can } from '@/presentation/components/Can';
+import { FilterChips } from '@/presentation/components/FilterChips';
 import { Screen } from '@/presentation/components/Screen';
 import { TextField } from '@/presentation/components/TextField';
 import { TextLink } from '@/presentation/components/TextLink';
+import { usePermission } from '@/presentation/hooks/usePermission';
+import { useAuth } from '@/presentation/providers/AuthProvider';
 import { useMedicineList } from '@/presentation/providers/MedicinesProvider';
 import { colors, radius, spacing, touchTarget } from '@/presentation/theme/theme';
 
@@ -27,6 +30,13 @@ function goBack() {
 }
 
 export default function AddMedicineScreen() {
+  const { status } = useAuth();
+  const canManage = usePermission(MEDICINES_MANAGE);
+
+  // A patient who opens this page by a link is sent back to the list. Only the care team adds medicines.
+  if (status === 'loading') return <Screen>{null}</Screen>;
+  if (!canManage) return <Redirect href="/medications" />;
+
   return (
     <Screen>
       <View style={styles.back}>
@@ -35,10 +45,7 @@ export default function AddMedicineScreen() {
       <AppText variant="title" style={styles.title}>
         Add a medicine
       </AppText>
-      {/* Only patients manage their medicines. */}
-      <Can permission="reminders.manage" showMessage>
-        <AddMedicineForm />
-      </Can>
+      <AddMedicineForm />
     </Screen>
   );
 }
@@ -49,11 +56,13 @@ function boxText(time: string): string {
 }
 
 function AddMedicineForm() {
-  const { add } = useMedicineList();
+  const { add, people } = useMedicineList();
   const [draft, setDraft] = useState<MedicineDraft>(() => blankMedicineDraft(new Date()));
   const [errors, setErrors] = useState<MedicineDraftErrors>({});
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  // A caregiver with several patients must say whose medicine this is.
+  const needsPatient = people.length > 1;
 
   function change<K extends keyof MedicineDraft>(field: K, value: MedicineDraft[K]) {
     setDraft((current) => ({ ...current, [field]: value }));
@@ -90,7 +99,7 @@ function AddMedicineForm() {
   }
 
   async function handleSave() {
-    const result = validateMedicineDraft(draft, new Date());
+    const result = validateMedicineDraft(draft, new Date(), needsPatient);
     if (!result.ok) {
       setErrors(result.errors);
       setFailure(null);
@@ -107,7 +116,7 @@ function AddMedicineForm() {
   return (
     <>
       <AppText color={colors.inkSoft} style={styles.intro}>
-        You will get a reminder at each time, every day, from the start date.
+        The patient gets a reminder at each time, every day, from the start date.
       </AppText>
 
       <TextField
@@ -118,6 +127,33 @@ function AddMedicineForm() {
         placeholder="For example: Metformin"
         autoCapitalize="words"
       />
+
+      <TextField
+        label="Dosage (optional)"
+        value={draft.dosage}
+        onChangeText={(text) => change('dosage', text)}
+        error={errors.dosage}
+        placeholder="For example: 500 mg, 1 tablet with food"
+      />
+
+      {needsPatient ? (
+        <>
+          <AppText variant="label" style={styles.sectionLabel}>
+            Who is this for?
+          </AppText>
+          <FilterChips
+            accessibilityLabel="Who this medicine is for"
+            selected={draft.patientId === '' ? null : draft.patientId}
+            onSelect={(value) => change('patientId', value)}
+            options={people.map((person) => ({ value: person.id, label: person.name }))}
+          />
+          {errors.patientId ? (
+            <AppText variant="caption" color={colors.danger} accessibilityLiveRegion="polite" style={styles.timesError}>
+              {errors.patientId}
+            </AppText>
+          ) : null}
+        </>
+      ) : null}
 
       <AppText variant="label" style={styles.sectionLabel}>
         Times of day

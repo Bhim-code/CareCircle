@@ -5,7 +5,7 @@ import type { IDevControls } from '../../domain/services/IDevControls';
 
 const DEV_USERS: Record<Role, AuthUser> = {
   patient: { id: 'dev-patient', email: 'patient@dev.local', name: 'Ana Patient (Dev)', role: 'patient', permissions: ['tasks.view', 'documents.view', 'documents.upload', 'entries.write.medical', 'entries.write.incident', 'entries.write.medication'] },
-  caregiver: { id: 'dev-caregiver', email: 'caregiver@dev.local', name: 'Sam Caregiver (Dev)', role: 'caregiver', permissions: ['tasks.view', 'tasks.complete', 'entries.write.behavioural', 'entries.write.incident', 'entries.write.medication'] },
+  caregiver: { id: 'dev-caregiver', email: 'caregiver@dev.local', name: 'Sam Caregiver (Dev)', role: 'caregiver', permissions: ['tasks.view', 'tasks.complete', 'medicines.manage', 'entries.write.behavioural', 'entries.write.incident', 'entries.write.medication'] },
 };
 
 type Listener = (user: AuthUser | null) => void;

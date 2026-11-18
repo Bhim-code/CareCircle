@@ -10,6 +10,7 @@ interface ReminderDto {
   id?: unknown;
   medicineName?: unknown;
   scheduledAt?: unknown;
+  dosage?: unknown;
   acknowledged?: unknown;
   skipped?: unknown;
   status?: unknown;
@@ -36,6 +37,7 @@ function toReminder(dto: unknown, fetchedAt: string): Reminder {
     id: row.id,
     medicineName: row.medicineName,
     scheduledAt: row.scheduledAt,
+    dosage: typeof row.dosage === 'string' && row.dosage.trim() !== '' ? row.dosage : null,
     acknowledged: row.acknowledged,
     // The server remembers skips, so they show on every phone. A dose that was taken is never "skipped".
     skipped: row.acknowledged === false && row.skipped === true,

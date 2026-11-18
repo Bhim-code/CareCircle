@@ -2,38 +2,62 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { isMedicineActive, medicineDatesText, scheduleText, sortMedicines } from '@/application/medicines';
+import type { Medicine } from '@/domain/entities/Medicine';
+import {
+  addedByText,
+  dosageText,
+  groupByPatient,
+  isMedicineActive,
+  medicineDatesText,
+  scheduleText,
+  sortMedicines,
+  validateDosage,
+} from '@/application/medicines';
+import { MEDICINES_MANAGE } from '@/application/permissions';
 import { dayKey, formatDate, formatTime, reminderStatus, sortByTime, STATUS_LABEL } from '@/application/reminders';
 import { AppText } from '@/presentation/components/AppText';
 import { Banner } from '@/presentation/components/Banner';
 import { Button } from '@/presentation/components/Button';
-import { Can } from '@/presentation/components/Can';
+import { AccessRestricted } from '@/presentation/components/AccessRestricted';
 import { Card } from '@/presentation/components/Card';
 import { Screen } from '@/presentation/components/Screen';
 import { StatusPill } from '@/presentation/components/StatusPill';
+import { TextField } from '@/presentation/components/TextField';
 import { InlineLoading } from '@/presentation/components/InlineLoading';
 import { useNow } from '@/presentation/hooks/useNow';
+import { usePermission } from '@/presentation/hooks/usePermission';
+import { useAuth } from '@/presentation/providers/AuthProvider';
 import { useMedicineList } from '@/presentation/providers/MedicinesProvider';
 import { useTodaysReminders } from '@/presentation/providers/RemindersProvider';
 import { colors, radius, spacing } from '@/presentation/theme/theme';
 
 export default function MedicationsScreen() {
   const now = useNow();
+  const { status, policy } = useAuth();
+  const canManage = usePermission(MEDICINES_MANAGE);
+  // Only a patient has reminders; a caregiver manages the medicines of the patients they look after.
+  const isPatient = policy?.can('reminders.manage') ?? false;
+
+  if (status === 'loading') return <Screen>{null}</Screen>;
 
   return (
     <Screen>
       <AppText variant="title" style={styles.title}>
-        My Medications
+        {isPatient ? 'My Medications' : 'Medicines'}
       </AppText>
-      <AppText color={colors.inkSoft} style={styles.date}>
-        Today, {formatDate(now)}
-      </AppText>
-
-      {/* Only patients have reminders, so only they get the part that shows them. */}
-      <Can permission="reminders.manage" showMessage>
-        <ReminderList />
-        <MyMedicines />
-      </Can>
+      {isPatient ? (
+        <>
+          <AppText color={colors.inkSoft} style={styles.date}>
+            Today, {formatDate(now)}
+          </AppText>
+          <ReminderList />
+          <MyMedicines canManage={canManage} />
+        </>
+      ) : canManage ? (
+        <PatientsMedicines />
+      ) : (
+        <AccessRestricted yourRole={policy?.displayName ?? 'None'} />
+      )}
     </Screen>
   );
 }
@@ -82,6 +106,7 @@ function ReminderList() {
           >
             <View style={styles.rowText}>
               <AppText variant="heading">{reminder.medicineName}</AppText>
+              {dosageText(reminder.dosage) ? <AppText>{dosageText(reminder.dosage)}</AppText> : null}
               <AppText color={colors.inkSoft}>{time}</AppText>
               <StatusPill status={state} />
             </View>
@@ -93,35 +118,24 @@ function ReminderList() {
   );
 }
 
-function MyMedicines() {
+/** A patient's own medicines. Only the care team adds, changes or stops them, so a patient just reads. */
+function MyMedicines({ canManage }: { canManage: boolean }) {
   const now = useNow();
-  const { status, medicines, retry, stop } = useMedicineList();
-  const [confirming, setConfirming] = useState<string | null>(null);
-  const [stoppingId, setStoppingId] = useState<string | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
+  const { status, medicines, retry } = useMedicineList();
   const today = dayKey(now);
-
-  async function handleStop(id: string) {
-    setStoppingId(id);
-    setFailure(null);
-    const result = await stop(id);
-    setStoppingId(null);
-    setConfirming(null);
-    if (!result.ok) setFailure(result.message);
-  }
 
   return (
     <View style={styles.section}>
       <AppText variant="heading" style={styles.sectionTitle}>
         My medicines
       </AppText>
-      <Button label="Add a medicine" onPress={() => router.push('/medications/add')} />
+      {canManage ? (
+        <Button label="Add a medicine" onPress={() => router.push('/medications/add')} />
+      ) : (
+        <AppText color={colors.inkSoft}>Your caregiver or supervisor adds and stops your medicines.</AppText>
+      )}
 
-      {failure ? <Banner tone="error">{failure}</Banner> : null}
-
-      {status === 'loading' ? (
-        <InlineLoading label="Loading your medicines…" />
-      ) : null}
+      {status === 'loading' ? <InlineLoading label="Loading your medicines…" /> : null}
       {status === 'error' ? (
         <>
           <Banner tone="error">We could not load your medicines. Please try again.</Banner>
@@ -129,37 +143,146 @@ function MyMedicines() {
         </>
       ) : null}
       {status === 'ready' && medicines.length === 0 ? (
-        <AppText color={colors.inkSoft}>You have not added any medicines yet.</AppText>
+        <AppText color={colors.inkSoft}>You do not have any medicines yet.</AppText>
       ) : null}
 
       {status === 'ready'
-        ? sortMedicines(medicines, today).map((medicine) => {
-            const active = isMedicineActive(medicine, today);
-            return (
-              <View key={medicine.id} style={[styles.medicine, !active && styles.inactive]}>
-                <AppText variant="heading">{medicine.name}</AppText>
-                <AppText>{scheduleText(medicine.times)}</AppText>
-                <AppText color={colors.inkSoft}>{medicineDatesText(medicine, today)}</AppText>
-                {active ? (
-                  confirming === medicine.id ? (
-                    <View style={styles.confirm}>
-                      <AppText variant="label">Stop {medicine.name}? You will no longer get reminders for it.</AppText>
-                      <Button
-                        label="Yes, stop it"
-                        variant="danger"
-                        loading={stoppingId === medicine.id}
-                        onPress={() => handleStop(medicine.id)}
-                      />
-                      <Button label="Keep it" variant="secondary" onPress={() => setConfirming(null)} />
-                    </View>
-                  ) : (
-                    <Button label={`Stop ${medicine.name}`} variant="secondary" onPress={() => setConfirming(medicine.id)} />
-                  )
-                ) : null}
-              </View>
-            );
-          })
+        ? sortMedicines(medicines, today).map((medicine) => (
+            <MedicineCard key={medicine.id} medicine={medicine} today={today} canManage={canManage} />
+          ))
         : null}
+    </View>
+  );
+}
+
+/** The medicines of every patient a caregiver looks after, with the buttons to add, change and stop them. */
+function PatientsMedicines() {
+  const now = useNow();
+  const { status, medicines, people, retry } = useMedicineList();
+  const today = dayKey(now);
+  const groups = groupByPatient(medicines, people, today);
+
+  return (
+    <View style={styles.section}>
+      <Button label="Add a medicine" onPress={() => router.push('/medications/add')} />
+
+      {status === 'loading' ? <InlineLoading label="Loading the medicines…" /> : null}
+      {status === 'error' ? (
+        <>
+          <Banner tone="error">We could not load the medicines. Please try again.</Banner>
+          <Button label="Try again" variant="secondary" onPress={retry} />
+        </>
+      ) : null}
+      {status === 'ready' && groups.length === 0 ? (
+        <AppText color={colors.inkSoft}>No medicines have been added for your patients yet.</AppText>
+      ) : null}
+
+      {status === 'ready'
+        ? groups.map((group) => (
+            <View key={group.patientId} style={styles.group}>
+              <AppText variant="heading" accessibilityRole="header">
+                {group.name}
+              </AppText>
+              {group.medicines.map((medicine) => (
+                <MedicineCard key={medicine.id} medicine={medicine} today={today} canManage />
+              ))}
+            </View>
+          ))
+        : null}
+    </View>
+  );
+}
+
+interface MedicineCardProps {
+  medicine: Medicine;
+  today: string;
+  /** Shows the buttons to change the dosage and to stop the medicine. */
+  canManage: boolean;
+}
+
+function MedicineCard({ medicine, today, canManage }: MedicineCardProps) {
+  const { stop, changeDosage } = useMedicineList();
+  const active = isMedicineActive(medicine, today);
+  const [confirming, setConfirming] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [dosageDraft, setDosageDraft] = useState('');
+  const [dosageError, setDosageError] = useState<string | null>(null);
+  const [savingDosage, setSavingDosage] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  async function handleStop() {
+    setStopping(true);
+    setFailure(null);
+    const result = await stop(medicine.id);
+    setStopping(false);
+    setConfirming(false);
+    if (!result.ok) setFailure(result.message);
+  }
+
+  function startEditing() {
+    setDosageDraft(medicine.dosage ?? '');
+    setDosageError(null);
+    setFailure(null);
+    setEditing(true);
+  }
+
+  async function handleSaveDosage() {
+    const check = validateDosage(dosageDraft);
+    if (!check.ok) {
+      setDosageError(check.error);
+      return;
+    }
+    setSavingDosage(true);
+    setFailure(null);
+    const result = await changeDosage(medicine.id, check.dosage);
+    setSavingDosage(false);
+    if (result.ok) setEditing(false);
+    else setFailure(result.message);
+  }
+
+  const dosage = dosageText(medicine.dosage);
+  const addedBy = addedByText(medicine);
+
+  return (
+    <View style={[styles.medicine, !active && styles.inactive]}>
+      <AppText variant="heading">{medicine.name}</AppText>
+      {dosage ? <AppText>{dosage}</AppText> : null}
+      <AppText>{scheduleText(medicine.times)}</AppText>
+      <AppText color={colors.inkSoft}>{medicineDatesText(medicine, today)}</AppText>
+      {addedBy ? <AppText color={colors.inkSoft}>{addedBy}</AppText> : null}
+
+      {failure ? <Banner tone="error">{failure}</Banner> : null}
+
+      {canManage && active ? (
+        editing ? (
+          <View style={styles.confirm}>
+            <TextField
+              label="Dosage"
+              value={dosageDraft}
+              onChangeText={(text) => {
+                setDosageDraft(text);
+                setDosageError(null);
+              }}
+              error={dosageError ?? undefined}
+              placeholder="For example: 500 mg, 1 tablet with food"
+            />
+            <Button label="Save dosage" loading={savingDosage} onPress={handleSaveDosage} />
+            <Button label="Cancel" variant="secondary" onPress={() => setEditing(false)} />
+          </View>
+        ) : confirming ? (
+          <View style={styles.confirm}>
+            <AppText variant="label">Stop {medicine.name}? You will no longer get reminders for it.</AppText>
+            <Button label="Yes, stop it" variant="danger" loading={stopping} onPress={handleStop} />
+            <Button label="Keep it" variant="secondary" onPress={() => setConfirming(false)} />
+          </View>
+        ) : (
+          <View style={styles.confirm}>
+            <Button label="Change dosage" variant="secondary" onPress={startEditing} />
+            <Button label={`Stop ${medicine.name}`} variant="secondary" onPress={() => setConfirming(true)} />
+          </View>
+        )
+      ) : null}
     </View>
   );
 }
@@ -167,6 +290,7 @@ function MyMedicines() {
 const styles = StyleSheet.create({
   section: { marginTop: spacing.xl, gap: spacing.md },
   sectionTitle: { marginBottom: spacing.xs },
+  group: { gap: spacing.md, marginTop: spacing.md },
   medicine: {
     backgroundColor: colors.paper,
     borderRadius: radius.card,

@@ -1,8 +1,11 @@
 import type { Medicine, MedicineInput } from '../domain/entities/Medicine';
+import type { Person } from '../domain/entities/Person';
 import { dayKey } from './reminders';
 import { parseDateText, parseTimeText } from './recordEntries';
 
 export const MAX_NAME_LENGTH = 100;
+/** The longest dosage text the backend takes. */
+export const MAX_DOSAGE_LENGTH = 100;
 /** The most times of day one medicine can have (the backend's limit). */
 export const MAX_TIMES = 12;
 
@@ -45,6 +48,10 @@ export function scheduleText(times: readonly string[]): string {
 /** Everything on the form as the person typed it. */
 export interface MedicineDraft {
   name: string;
+  /** "500 mg, 1 tablet with food". Optional. */
+  dosage: string;
+  /** The patient it is for. Only needed when the caregiver looks after more than one. */
+  patientId: string;
   /** One text per time box. Boxes left empty are ignored. */
   times: string[];
   startDate: string;
@@ -53,6 +60,8 @@ export interface MedicineDraft {
 
 export interface MedicineDraftErrors {
   name?: string;
+  dosage?: string;
+  patientId?: string;
   /** About the times as a whole, such as "Add at least one time". */
   times?: string;
   /** About one time box, in the same order as the boxes. */
@@ -62,7 +71,7 @@ export interface MedicineDraftErrors {
 }
 
 export function blankMedicineDraft(now: Date): MedicineDraft {
-  return { name: '', times: [''], startDate: dayKey(now), endDate: '' };
+  return { name: '', dosage: '', patientId: '', times: [''], startDate: dayKey(now), endDate: '' };
 }
 
 export type MedicineDraftResult =
@@ -73,8 +82,12 @@ export type MedicineDraftResult =
  * Checks the form the same way the backend will, so the person is told what to fix
  * before anything is sent. The backend still checks again.
  */
-export function validateMedicineDraft(draft: MedicineDraft, now: Date): MedicineDraftResult {
+export function validateMedicineDraft(draft: MedicineDraft, now: Date, needsPatient = false): MedicineDraftResult {
   const errors: MedicineDraftErrors = {};
+
+  const dosage = draft.dosage.trim();
+  if (dosage.length > MAX_DOSAGE_LENGTH) errors.dosage = `Please keep the dosage under ${MAX_DOSAGE_LENGTH} characters.`;
+  if (needsPatient && draft.patientId === '') errors.patientId = 'Choose who this medicine is for.';
 
   const name = draft.name.trim();
   if (name === '') errors.name = "Enter the medicine's name.";
@@ -123,7 +136,14 @@ export function validateMedicineDraft(draft: MedicineDraft, now: Date): Medicine
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
     ok: true,
-    input: { name, times: [...times].sort(), startDate: startKey, endDate: endKey },
+    input: {
+      name,
+      dosage: dosage === '' ? null : dosage,
+      patientId: draft.patientId === '' ? null : draft.patientId,
+      times: [...times].sort(),
+      startDate: startKey,
+      endDate: endKey,
+    },
   };
 }
 
@@ -148,4 +168,54 @@ export function medicineDatesText(medicine: Medicine, today: string): string {
   if (medicine.endDate !== null && medicine.endDate < today) return `Ended on ${formatDateKey(medicine.endDate)}`;
   const from = `Every day from ${formatDateKey(medicine.startDate)}`;
   return medicine.endDate ? `${from} until ${formatDateKey(medicine.endDate)}` : from;
+}
+
+// ---------------------------------------------------------------- dosage and who added it
+
+export type DosageResult =
+  | { readonly ok: true; readonly dosage: string | null }
+  | { readonly ok: false; readonly error: string };
+
+/** Checks a dosage the caregiver typed. Empty means "no dosage". */
+export function validateDosage(text: string): DosageResult {
+  const dosage = text.trim();
+  if (dosage.length > MAX_DOSAGE_LENGTH) return { ok: false, error: `Please keep the dosage under ${MAX_DOSAGE_LENGTH} characters.` };
+  return { ok: true, dosage: dosage === '' ? null : dosage };
+}
+
+/** "Dosage: 500 mg, 1 tablet", or null when none was written. */
+export function dosageText(dosage: string | null | undefined): string | null {
+  const text = dosage?.trim() ?? '';
+  return text === '' ? null : `Dosage: ${text}`;
+}
+
+/** "Added by Sam Caregiver (caregiver)", or null when the server did not say who. */
+export function addedByText(medicine: Pick<Medicine, 'addedBy'>): string | null {
+  const adder = medicine.addedBy;
+  if (!adder) return null;
+  return adder.role ? `Added by ${adder.name} (${adder.role})` : `Added by ${adder.name}`;
+}
+
+export interface PatientMedicines {
+  readonly patientId: string;
+  readonly name: string;
+  readonly medicines: readonly Medicine[];
+}
+
+/** The medicines of each patient together, patients in alphabetical order, each list sorted as usual. */
+export function groupByPatient(
+  medicines: readonly Medicine[],
+  people: readonly Person[],
+  today: string,
+): PatientMedicines[] {
+  const names = new Map(people.map((person) => [person.id, person.name]));
+  const groups = new Map<string, Medicine[]>();
+  for (const medicine of medicines) {
+    const own = groups.get(medicine.patientId);
+    if (own) own.push(medicine);
+    else groups.set(medicine.patientId, [medicine]);
+  }
+  return [...groups.entries()]
+    .map(([patientId, own]) => ({ patientId, name: names.get(patientId) ?? 'Patient', medicines: sortMedicines(own, today) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }

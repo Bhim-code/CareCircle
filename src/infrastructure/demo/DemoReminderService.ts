@@ -47,6 +47,7 @@ function remindersFromMedicines(
       doses.push({
         id,
         medicineName: medicine.name,
+        dosage: medicine.dosage,
         scheduledAt: at.toISOString(),
         acknowledged: PRE_TAKEN.has(medicine.name) || confirmed.has(id),
         skipped: skipped.has(id),
