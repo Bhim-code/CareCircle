@@ -41,9 +41,10 @@ export function toPatientDose(value: unknown, fetchedAt: string = new Date().toI
 }
 
 /**
- * The doses of every patient linked to the signed-in caregiver (GET /reminders). Read-only: the
- * server refuses to let a caregiver confirm or skip a dose. Only the day and the phone's time
- * zone are sent; who is asking comes from the sign-in token.
+ * The doses of every patient linked to the signed-in caregiver (GET /reminders). A caregiver
+ * cannot confirm or skip a dose as the patient; they record it as given or refused instead
+ * (POST /reminders/{id}/give and /refuse), signed with their initials. Only the day and the
+ * phone's time zone are sent; who is asking comes from the sign-in token.
  */
 export class HttpCaregiverDoseService implements ICaregiverDoseService {
   constructor(
@@ -57,5 +58,13 @@ export class HttpCaregiverDoseService implements ICaregiverDoseService {
     if (!Array.isArray(answer)) throw badAnswer();
     const fetchedAt = this.clock().toISOString();
     return answer.map((row) => toPatientDose(row, fetchedAt));
+  }
+
+  async give(doseId: string): Promise<void> {
+    await this.api.post(`/reminders/${encodeURIComponent(doseId)}/give`);
+  }
+
+  async refuse(doseId: string, reason: string): Promise<void> {
+    await this.api.post(`/reminders/${encodeURIComponent(doseId)}/refuse`, { reason });
   }
 }

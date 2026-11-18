@@ -25,6 +25,8 @@ export interface AuthUser {
   readonly permissions?: readonly string[];
   /** The name a supervisor gave the role, such as "Night nurse" (from GET /me). */
   readonly roleName?: string;
+  /** The time zone the server holds for the person, such as America/St_Johns (from GET /me). */
+  readonly timezone?: string;
   /** The company the person belongs to (from GET /me). Missing when they have none. */
   readonly company?: UserCompany;
   /**

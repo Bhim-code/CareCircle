@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { describeEntryError } from '../../application/recordEntries';
+import { describeEntryError, periodFrom, type EntryPeriod } from '../../application/recordEntries';
 import type { Person } from '../../domain/entities/Person';
 import type { EntryAuthor, RecordEntry, RecordEntryInput } from '../../domain/entities/RecordEntry';
 import type { IRecordEntryService } from '../../domain/services/IRecordEntryService';
@@ -14,13 +14,16 @@ export function useRecordEntries(service: IRecordEntryService, viewerId: string,
   const [status, setStatus] = useState<EntriesStatus>('loading');
   const [entries, setEntries] = useState<readonly RecordEntry[]>([]);
   const [attempt, setAttempt] = useState(0);
+  // What the list is narrowed to. The server does the narrowing, so a long history stays quick.
+  const [period, setPeriod] = useState<EntryPeriod>('all');
+  const [patientId, setPatientId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
     let active = true;
     setStatus('loading');
     service
-      .list(viewerId)
+      .list(viewerId, { from: periodFrom(period, new Date()), ...(patientId ? { patientId } : {}) })
       .then((loaded) => {
         if (!active) return;
         setEntries(loaded);
@@ -34,7 +37,7 @@ export function useRecordEntries(service: IRecordEntryService, viewerId: string,
     return () => {
       active = false;
     };
-  }, [service, viewerId, enabled, attempt]);
+  }, [service, viewerId, enabled, attempt, period, patientId]);
 
   const retry = useCallback(() => setAttempt((count) => count + 1), []);
 
@@ -74,5 +77,5 @@ export function useRecordEntries(service: IRecordEntryService, viewerId: string,
     }
   }, [service, viewerId]);
 
-  return { status, entries, retry, add, update, clients };
+  return { status, entries, retry, add, update, clients, period, setPeriod, patientId, setPatientId };
 }

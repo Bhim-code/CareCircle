@@ -75,7 +75,7 @@ describe('HttpAuthService sign-in', () => {
   it('signs in, keeps the tokens and tells listeners who signed in', async () => {
     const { service, tokens, seen, heard } = setup(() => json(200, sessionFor('patient')));
     const user = await service.signIn('  Ana@Example.org ', 'demo1234');
-    assert.deepEqual(user, { id: 'u-1', email: 'ana@example.org', name: 'Ana', role: 'patient' });
+    assert.deepEqual(user, { id: 'u-1', email: 'ana@example.org', name: 'Ana', role: 'patient', timezone: 'America/St_Johns' });
     assert.deepEqual(await tokens.get(), { accessToken: 'access-1', refreshToken: 'refresh-1' });
     assert.deepEqual(heard, [user]);
     assert.equal(seen[0].path, '/auth/sign-in');
@@ -198,7 +198,7 @@ describe('HttpAuthService current user and sign-out', () => {
       fetch: (async () => json(200, sessionFor('patient').user)) as unknown as typeof fetch,
     });
     const user = await new HttpAuthService(api).getCurrentUser();
-    assert.deepEqual(user, { id: 'u-1', email: 'ana@example.org', name: 'Ana', role: 'patient' });
+    assert.deepEqual(user, { id: 'u-1', email: 'ana@example.org', name: 'Ana', role: 'patient', timezone: 'America/St_Johns' });
   });
 
   it('knows after a restart that a care company assigns the patient\'s caregivers', async () => {
@@ -447,7 +447,7 @@ describe('HttpAuthService accounts waiting for approval', () => {
   it('signs a waiting person in, with the role "pending", and keeps the tokens', async () => {
     const { service, tokens } = setup(() => json(200, sessionFor('pending')));
     const user = await service.signIn('ana@example.org', 'demo1234');
-    assert.deepEqual(user, { id: 'u-1', email: 'ana@example.org', name: 'Ana', role: 'pending' });
+    assert.deepEqual(user, { id: 'u-1', email: 'ana@example.org', name: 'Ana', role: 'pending', timezone: 'America/St_Johns' });
     assert.notEqual(await tokens.get(), null);
   });
 

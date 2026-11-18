@@ -21,6 +21,7 @@ interface UserDto {
   role?: unknown;
   permissions?: unknown;
   roleName?: unknown;
+  timezone?: unknown;
   company?: unknown;
   canInviteCaregivers?: unknown;
 }
@@ -243,6 +244,7 @@ export class HttpAuthService implements IAuthService {
     const permissions = readPermissions(dto.permissions);
     const roleName = typeof dto.roleName === 'string' && dto.roleName.trim() !== '' ? dto.roleName.trim() : undefined;
     const company = readCompany(dto.company, (link) => this.api.absoluteUrl(link));
+    const timezone = typeof dto.timezone === 'string' && dto.timezone.trim() !== '' ? dto.timezone.trim() : undefined;
     const canInviteCaregivers = readCanInvite(dto.canInviteCaregivers);
     return {
       id: dto.id,
@@ -251,6 +253,7 @@ export class HttpAuthService implements IAuthService {
       role: dto.role,
       ...(permissions ? { permissions } : {}),
       ...(roleName ? { roleName } : {}),
+      ...(timezone ? { timezone } : {}),
       ...(company ? { company } : {}),
       ...(canInviteCaregivers !== undefined ? { canInviteCaregivers } : {}),
     };

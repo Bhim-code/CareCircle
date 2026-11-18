@@ -10,6 +10,7 @@ import {
   createMedicineService,
   createPreferencesStore,
   createPreferencesSync,
+  createProfileService,
   createRecordEntryService,
   createReminderService,
 } from '@/container';
@@ -19,6 +20,7 @@ import { AlarmProvider } from '@/presentation/providers/AlarmProvider';
 import { HealthRecordsProvider } from '@/presentation/providers/HealthRecordsProvider';
 import { CareTasksProvider } from '@/presentation/providers/CareTasksProvider';
 import { MedicinesProvider } from '@/presentation/providers/MedicinesProvider';
+import { useTimeZoneSync } from '@/presentation/hooks/useTimeZoneSync';
 import { PushRegistration } from '@/presentation/components/PushRegistration';
 import { PreferencesProvider } from '@/presentation/providers/PreferencesProvider';
 import { RecordEntriesProvider } from '@/presentation/providers/RecordEntriesProvider';
@@ -52,6 +54,9 @@ export default function MainLayout() {
   // Permissions are checked again in the background, so a tab appears or goes without a new sign-in.
   const { user, policy } = useAuth();
   const sections = sectionsFor(user, policy);
+  // The server learns the phone's time zone when it differs from the one it holds.
+  const [profileService] = useState(createProfileService);
+  useTimeZoneSync(profileService, user);
   const insets = useSafeAreaInsets();
 
   return (
@@ -96,6 +101,8 @@ export default function MainLayout() {
         {/* Care links open from the Profile screen, not from the tab bar. */}
         <Tabs.Screen name="care-links" options={{ href: null }} />
         <Tabs.Screen name="access-log" options={{ href: null }} />
+        <Tabs.Screen name="signature" options={{ href: null }} />
+        <Tabs.Screen name="shift-notes" options={{ href: null }} />
         {/* The alarm screen is opened by an alarm, not from the tab bar. */}
         <Tabs.Screen name="alarm" options={{ href: null, tabBarStyle: { display: 'none' } }} />
         <Tabs.Screen name="profile" options={tabOptions('Profile', 'person-outline', 'person')} />
