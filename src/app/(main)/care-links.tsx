@@ -14,7 +14,8 @@ import { TextLink } from '@/presentation/components/TextLink';
 import { InlineLoading } from '@/presentation/components/InlineLoading';
 import { useCareLinks } from '@/presentation/hooks/useCareLinks';
 import { useAuth } from '@/presentation/providers/AuthProvider';
-import { colors, radius, spacing } from '@/presentation/theme/theme';
+import { radius, spacing, type Palette } from '@/presentation/theme/theme';
+import { useColors, useStyles } from '@/presentation/providers/ThemeProvider';
 
 function goBack() {
   if (router.canGoBack()) router.back();
@@ -23,6 +24,8 @@ function goBack() {
 
 /** Who looks after whom. A patient invites caregivers; a caregiver accepts and sees who they care for. */
 export default function CareLinksScreen() {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const { user, policy } = useAuth();
   const [service] = useState(createCareLinkService);
   const { status, links, retry, invite, accept, remove } = useCareLinks(service, user?.id ?? '', Boolean(user));
@@ -175,6 +178,8 @@ interface LinkCardProps {
 }
 
 function LinkCard({ link, viewerId, subtitle, removeLabel, confirmText, onRemove, onAccept }: LinkCardProps) {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const person = otherPerson(link, viewerId);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState<'remove' | 'accept' | null>(null);
@@ -216,7 +221,7 @@ function LinkCard({ link, viewerId, subtitle, removeLabel, confirmText, onRemove
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   back: { alignItems: 'flex-start' },
   title: { marginTop: spacing.sm, marginBottom: spacing.xs },
   intro: { marginBottom: spacing.lg },

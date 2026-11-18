@@ -25,12 +25,15 @@ import { mayInviteCaregivers } from '@/application/careLinks';
 import { useAuth } from '@/presentation/providers/AuthProvider';
 import { useTextScale } from '@/presentation/providers/PreferencesProvider';
 import { useTodaysReminders } from '@/presentation/providers/RemindersProvider';
-import { colors, radius, roleAccent, spacing } from '@/presentation/theme/theme';
+import { radius, spacing, roleAccentFor, type Palette } from '@/presentation/theme/theme';
+import { useColors, useStyles } from '@/presentation/providers/ThemeProvider';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 /** One short notice with an icon, shown under "Your updates". */
 function Update({ icon, title, text, onPress }: { icon: IconName; title: string; text: string; onPress?: () => void }) {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const content = (
     <View style={styles.update}>
       <View style={styles.updateIcon}>
@@ -53,6 +56,8 @@ function Update({ icon, title, text, onPress }: { icon: IconName; title: string;
 }
 
 export default function HomeScreen() {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const { user, policy } = useAuth();
   const insets = useSafeAreaInsets();
   const textScale = useTextScale();
@@ -84,7 +89,7 @@ export default function HomeScreen() {
       <View
         style={[
           styles.band,
-          { backgroundColor: roleAccent[user.role].background, paddingTop: insets.top + spacing.lg },
+          { backgroundColor: roleAccentFor(colors)[user.role].background, paddingTop: insets.top + spacing.lg },
         ]}
       >
         <View style={styles.column}>
@@ -264,7 +269,7 @@ export default function HomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   flex: { flex: 1 },
   page: { flex: 1, backgroundColor: colors.mist },
   // The coloured strip across the top. The summary card overlaps its bottom edge.

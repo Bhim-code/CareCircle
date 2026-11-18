@@ -1,7 +1,13 @@
 import { Image } from 'expo-image';
 import React, { useState } from 'react';
 import { LOGO_ASPECT } from '../../application/loadingDots';
+import { View } from 'react-native';
 import { useBranding } from '../providers/BrandingProvider';
+import { useTheme } from '../providers/ThemeProvider';
+
+/** The white plate behind the logo on the dark look, in points. */
+const PLATE_PADDING = 10;
+const PLATE_RADIUS = 14;
 
 const BUILT_IN = require('../../../assets/images/carecircle-logo.png');
 
@@ -19,10 +25,13 @@ interface BrandLogoProps {
  */
 export function BrandLogo({ width, decorative = false }: BrandLogoProps) {
   const { logoUri } = useBranding();
+  const { scheme, colors } = useTheme();
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const remote = logoUri !== null && logoUri !== failedUri ? logoUri : null;
 
-  return (
+  // The logo is dark lettering on a clear background, so on the dark look it sits on a white plate.
+  const plate = scheme === 'dark' ? PLATE_PADDING : 0;
+  const image = (
     <Image
       source={remote ? { uri: remote } : BUILT_IN}
       placeholder={BUILT_IN}
@@ -33,11 +42,13 @@ export function BrandLogo({ width, decorative = false }: BrandLogoProps) {
       onError={() => {
         if (remote) setFailedUri(remote);
       }}
-      style={{ width, aspectRatio: LOGO_ASPECT }}
+      style={{ width: width - plate * 2, aspectRatio: LOGO_ASPECT }}
       accessible={!decorative}
       accessibilityLabel={decorative ? undefined : 'CareCircle'}
       accessibilityElementsHidden={decorative}
       importantForAccessibility={decorative ? 'no-hide-descendants' : 'auto'}
     />
   );
+  if (plate === 0) return image;
+  return <View style={{ backgroundColor: colors.white, borderRadius: PLATE_RADIUS, padding: plate }}>{image}</View>;
 }

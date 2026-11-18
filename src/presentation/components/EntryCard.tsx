@@ -8,19 +8,22 @@ import {
   formatStamp,
 } from '../../application/recordEntries';
 import type { EntryKind, RecordEntry } from '../../domain/entities/RecordEntry';
-import { colors, radius, spacing } from '../theme/theme';
+import { radius, spacing, type Palette } from '../theme/theme';
+import { useColors, useStyles } from '../providers/ThemeProvider';
 import { AppText } from './AppText';
 import { Button } from './Button';
 
 /** Colour of the left edge. The kind is always written out too, so colour is never the only clue. */
-const KIND_ACCENT: Record<EntryKind, { edge: string; tint: string; text: string }> = {
+const kindAccentFor = (colors: Palette): Record<EntryKind, { edge: string; tint: string; text: string }> => ({
   medical: { edge: colors.harbor, tint: colors.tint, text: colors.harbor },
   behavioural: { edge: colors.amber, tint: colors.amberTint, text: colors.amber },
   incident: { edge: colors.danger, tint: colors.dangerTint, text: colors.danger },
   medication: { edge: colors.success, tint: colors.successTint, text: colors.success },
-};
+});
 
 function Detail({ label, value }: { label: string; value: string | null }) {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   if (!value) return null;
   return (
     <View style={styles.detail}>
@@ -40,7 +43,9 @@ interface EntryCardProps {
 
 /** One written record: what it is, when it happened, the details, who wrote it, and whether it was edited. */
 export function EntryCard({ entry, onEdit }: EntryCardProps) {
-  const look = KIND_ACCENT[entry.kind];
+  const colors = useColors();
+  const styles = useStyles(createStyles);
+  const look = kindAccentFor(colors)[entry.kind];
   const edited = editedNote(entry);
 
   return (
@@ -94,7 +99,7 @@ export function EntryCard({ entry, onEdit }: EntryCardProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   card: {
     backgroundColor: colors.paper,
     borderRadius: radius.card,

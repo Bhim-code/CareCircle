@@ -22,7 +22,8 @@ import { TextLink } from '@/presentation/components/TextLink';
 import { usePermission } from '@/presentation/hooks/usePermission';
 import { useAuth } from '@/presentation/providers/AuthProvider';
 import { useMedicineList } from '@/presentation/providers/MedicinesProvider';
-import { colors, radius, spacing, touchTarget } from '@/presentation/theme/theme';
+import { radius, spacing, touchTarget, type Palette } from '@/presentation/theme/theme';
+import { useColors, useStyles } from '@/presentation/providers/ThemeProvider';
 
 function goBack() {
   if (router.canGoBack()) router.back();
@@ -30,6 +31,7 @@ function goBack() {
 }
 
 export default function AddMedicineScreen() {
+  const styles = useStyles(createStyles);
   const { status } = useAuth();
   const canManage = usePermission(MEDICINES_MANAGE);
 
@@ -56,6 +58,8 @@ function boxText(time: string): string {
 }
 
 function AddMedicineForm() {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const { add, people } = useMedicineList();
   const [draft, setDraft] = useState<MedicineDraft>(() => blankMedicineDraft(new Date()));
   const [errors, setErrors] = useState<MedicineDraftErrors>({});
@@ -229,7 +233,7 @@ function AddMedicineForm() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   back: { alignItems: 'flex-start' },
   title: { marginTop: spacing.sm, marginBottom: spacing.xs },
   intro: { marginBottom: spacing.lg },

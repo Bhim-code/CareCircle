@@ -18,7 +18,8 @@ import { TextField } from '@/presentation/components/TextField';
 import { TextLink } from '@/presentation/components/TextLink';
 import { useAuth } from '@/presentation/providers/AuthProvider';
 import { useDocumentList } from '@/presentation/providers/HealthRecordsProvider';
-import { colors, radius, spacing } from '@/presentation/theme/theme';
+import { radius, spacing, type Palette } from '@/presentation/theme/theme';
+import { useColors, useStyles } from '@/presentation/providers/ThemeProvider';
 
 function goBack() {
   if (router.canGoBack()) router.back();
@@ -26,6 +27,7 @@ function goBack() {
 }
 
 export default function AddDocumentScreen() {
+  const styles = useStyles(createStyles);
   const { user } = useAuth();
   const allowed = usePermission(DOCUMENTS_UPLOAD);
   return (
@@ -42,6 +44,8 @@ export default function AddDocumentScreen() {
 }
 
 function AddDocumentForm() {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const { upload, clients } = useDocumentList();
   const [picker] = useState(createFilePicker);
   const [draft, setDraft] = useState<UploadDraft>({ title: '', category: '', recordedOn: '', file: null });
@@ -191,7 +195,7 @@ function AddDocumentForm() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   back: { alignItems: 'flex-start' },
   title: { marginTop: spacing.sm, marginBottom: spacing.xs },
   intro: { marginBottom: spacing.lg },

@@ -12,9 +12,11 @@ import { TextField } from '@/presentation/components/TextField';
 import { TextLink } from '@/presentation/components/TextLink';
 import { useSubmit } from '@/presentation/hooks/useSubmit';
 import { useAuth } from '@/presentation/providers/AuthProvider';
-import { colors, spacing } from '@/presentation/theme/theme';
+import { spacing } from '@/presentation/theme/theme';
+import { useColors } from '@/presentation/providers/ThemeProvider';
 
 export default function SignUpScreen() {
+  const colors = useColors();
   const router = useRouter();
   const { signUp } = useAuth();
   const { loading, error, run } = useSubmit();

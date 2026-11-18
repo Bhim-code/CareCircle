@@ -6,7 +6,8 @@ import { REFUSAL_REASON_MAX, canRecordAgain, canRecordNow, validateRefusal } fro
 import { formatTime, reminderStatus } from '../../application/reminders';
 import type { PatientDose } from '../../domain/entities/PatientDose';
 import type { CaregiverDosesStatus } from '../hooks/useCaregiverDoses';
-import { colors, radius, spacing } from '../theme/theme';
+import { radius, spacing, type Palette } from '../theme/theme';
+import { useColors, useStyles } from '../providers/ThemeProvider';
 import { AppText } from './AppText';
 import { Banner } from './Banner';
 import { Button } from './Button';
@@ -35,6 +36,8 @@ interface Props {
 
 /** Today's doses for the people a caregiver looks after. With permission, a caregiver records a dose as given or refused. */
 export function CaregiverDoses({ status, doses, message, retry, now, recording }: Props) {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const [picked, setPicked] = useState<string>('all');
   const [refusing, setRefusing] = useState<string | null>(null);
   const [reason, setReason] = useState('');
@@ -165,7 +168,7 @@ export function CaregiverDoses({ status, doses, message, retry, now, recording }
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   wrapper: { marginTop: spacing.lg, gap: spacing.sm },
   title: { marginBottom: spacing.xs },
   row: {

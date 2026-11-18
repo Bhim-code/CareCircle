@@ -19,7 +19,8 @@ import { TextLink } from '@/presentation/components/TextLink';
 import { InlineLoading } from '@/presentation/components/InlineLoading';
 import { useNow } from '@/presentation/hooks/useNow';
 import { useTodaysReminders } from '@/presentation/providers/RemindersProvider';
-import { colors, spacing } from '@/presentation/theme/theme';
+import { spacing } from '@/presentation/theme/theme';
+import { useColors } from '@/presentation/providers/ThemeProvider';
 
 function goBack() {
   if (router.canGoBack()) router.back();
@@ -27,6 +28,7 @@ function goBack() {
 }
 
 export default function ReminderDetailScreen() {
+  const colors = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const now = useNow();
   const { status, reminders, retry, acknowledge } = useTodaysReminders();
@@ -87,6 +89,7 @@ interface DetailsProps {
 }
 
 function ReminderDetails({ name, dosage, time, state, saving, failed, onConfirm }: DetailsProps) {
+  const colors = useColors();
   return (
     <>
       <AppText variant="title" style={styles.title}>

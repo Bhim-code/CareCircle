@@ -11,7 +11,8 @@ import { TextLink } from '@/presentation/components/TextLink';
 import { InlineLoading } from '@/presentation/components/InlineLoading';
 import { useAccessLog } from '@/presentation/hooks/useAccessLog';
 import { useAuth } from '@/presentation/providers/AuthProvider';
-import { colors, radius, spacing } from '@/presentation/theme/theme';
+import { radius, spacing, type Palette } from '@/presentation/theme/theme';
+import { useColors, useStyles } from '@/presentation/providers/ThemeProvider';
 
 function goBack() {
   if (router.canGoBack()) router.back();
@@ -20,6 +21,8 @@ function goBack() {
 
 /** For patients: who has looked at their records, and when. */
 export default function AccessLogScreen() {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const { user, policy } = useAuth();
   const [service] = useState(createAccessLogService);
   // Only patients (who manage their own caregivers) have this list.
@@ -81,7 +84,7 @@ export default function AccessLogScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   back: { alignItems: 'flex-start' },
   title: { marginTop: spacing.sm, marginBottom: spacing.xs },
   intro: { marginBottom: spacing.lg },

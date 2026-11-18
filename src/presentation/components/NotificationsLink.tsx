@@ -4,11 +4,14 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { summarizeUnread, unreadLabel } from '../../application/notifications';
 import { useNotificationList } from '../providers/NotificationsProvider';
-import { colors, radius, spacing } from '../theme/theme';
+import { radius, spacing, type Palette } from '../theme/theme';
+import { useColors, useStyles } from '../providers/ThemeProvider';
 import { AppText } from './AppText';
 
 /** A row on the Home screen that shows how many notifications are new and opens the list. Hidden when there are none at all. */
 export function NotificationsLink() {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const { status, list } = useNotificationList();
   if (status !== 'ready' || list.items.length === 0) return null;
   const hasNew = list.unread > 0;
@@ -28,7 +31,7 @@ export function NotificationsLink() {
       </View>
       {hasNew ? (
         <View style={styles.badge}>
-          <AppText variant="caption" color={colors.white} style={styles.badgeText}>
+          <AppText variant="caption" color={colors.onHarbor} style={styles.badgeText}>
             {unreadLabel(list.unread)}
           </AppText>
         </View>
@@ -38,7 +41,7 @@ export function NotificationsLink() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',

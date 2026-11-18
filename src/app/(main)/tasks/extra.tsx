@@ -11,7 +11,8 @@ import { Screen } from '@/presentation/components/Screen';
 import { TextField } from '@/presentation/components/TextField';
 import { TextLink } from '@/presentation/components/TextLink';
 import { useCareTaskList } from '@/presentation/providers/CareTasksProvider';
-import { colors, spacing } from '@/presentation/theme/theme';
+import { spacing } from '@/presentation/theme/theme';
+import { useColors } from '@/presentation/providers/ThemeProvider';
 
 function goBack() {
   if (router.canGoBack()) router.back();
@@ -20,6 +21,7 @@ function goBack() {
 
 /** Write down work that was done but was not in the plan, such as "Walk to the park". */
 export default function ExtraWorkScreen() {
+  const colors = useColors();
   const { addExtra } = useCareTaskList();
   const params = useLocalSearchParams<{ clientId?: string; clientName?: string }>();
   const [title, setTitle] = useState('');

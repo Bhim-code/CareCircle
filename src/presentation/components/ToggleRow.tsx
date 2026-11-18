@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
-import { colors, spacing, touchTarget } from '../theme/theme';
+import { spacing, touchTarget } from '../theme/theme';
+import { useColors } from '../providers/ThemeProvider';
 import { AppText } from './AppText';
 
 interface ToggleRowProps {
@@ -12,6 +13,7 @@ interface ToggleRowProps {
 
 /** A setting you can switch on or off. The whole row is the touch target. */
 export function ToggleRow({ label, description, value, onValueChange }: ToggleRowProps) {
+  const colors = useColors();
   return (
     <Pressable
       accessibilityRole="switch"

@@ -12,7 +12,8 @@ import { Screen } from '@/presentation/components/Screen';
 import { useAlarmSound } from '@/presentation/hooks/useAlarmSound';
 import { useAlarms, type AlarmOutcome } from '@/presentation/providers/AlarmProvider';
 import { useTodaysReminders } from '@/presentation/providers/RemindersProvider';
-import { colors, spacing } from '@/presentation/theme/theme';
+import { spacing } from '@/presentation/theme/theme';
+import { useColors } from '@/presentation/providers/ThemeProvider';
 
 const DONE_TEXT: Record<AlarmOutcome, string> = {
   taken: 'Saved. You took this medicine.',
@@ -30,6 +31,7 @@ function leave() {
  * without reading anything small.
  */
 export default function AlarmScreen() {
+  const colors = useColors();
   const params = useLocalSearchParams<{ id?: string; name?: string; done?: AlarmOutcome; t?: string; fire?: string }>();
   const { reminders, refresh } = useTodaysReminders();
   // When the alarm screen closes, ask the server again, so the dose shows the status it now has.

@@ -23,9 +23,12 @@ import { InlineLoading } from '@/presentation/components/InlineLoading';
 import { useNow } from '@/presentation/hooks/useNow';
 import { useAuth } from '@/presentation/providers/AuthProvider';
 import { useCareTaskList } from '@/presentation/providers/CareTasksProvider';
-import { colors, radius, spacing } from '@/presentation/theme/theme';
+import { radius, spacing, type Palette } from '@/presentation/theme/theme';
+import { useColors, useStyles } from '@/presentation/providers/ThemeProvider';
 
 export default function TasksScreen() {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const now = useNow();
   const { user } = useAuth();
   const canView = usePermission(TASKS_VIEW);
@@ -48,6 +51,8 @@ export default function TasksScreen() {
 }
 
 function TaskLists() {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const { user } = useAuth();
   const { status, days, retry } = useCareTaskList();
   const canComplete = usePermission(TASKS_COMPLETE);
@@ -86,6 +91,8 @@ function RefreshButton() {
 }
 
 function ClientSection({ day, canComplete, showName }: { day: ClientDay; canComplete: boolean; showName: boolean }) {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const total = day.tasks.length;
   return (
     <View style={styles.section}>
@@ -128,6 +135,8 @@ function ClientSection({ day, canComplete, showName }: { day: ClientDay; canComp
 }
 
 function TaskCard({ task, day, canComplete }: { task: TaskItem; day: string; canComplete: boolean }) {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const now = useNow();
   const { user } = useAuth();
   const { mark, undo } = useCareTaskList();
@@ -224,7 +233,7 @@ function TaskCard({ task, day, canComplete }: { task: TaskItem; day: string; can
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   title: { marginTop: spacing.sm, marginBottom: spacing.xs },
   date: { marginBottom: spacing.lg },
   section: { gap: spacing.md, marginBottom: spacing.xl },

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
-import { colors, radius, spacing, touchTarget, typography } from '../theme/theme';
+import { radius, spacing, touchTarget, typography, type Palette } from '../theme/theme';
+import { useColors, useStyles } from '../providers/ThemeProvider';
 import { AppText } from './AppText';
 
 interface TextFieldProps
@@ -22,6 +23,8 @@ export function TextField({
   secret = false,
   ...rest
 }: TextFieldProps) {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const [revealed, setRevealed] = useState(false);
   const [focused, setFocused] = useState(false);
 
@@ -78,7 +81,7 @@ export function TextField({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   wrapper: { marginBottom: spacing.md },
   label: { marginBottom: spacing.xs },
   field: {

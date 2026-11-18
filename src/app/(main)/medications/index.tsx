@@ -29,9 +29,12 @@ import { usePermission } from '@/presentation/hooks/usePermission';
 import { useAuth } from '@/presentation/providers/AuthProvider';
 import { useMedicineList } from '@/presentation/providers/MedicinesProvider';
 import { useTodaysReminders } from '@/presentation/providers/RemindersProvider';
-import { colors, radius, spacing } from '@/presentation/theme/theme';
+import { radius, spacing, type Palette } from '@/presentation/theme/theme';
+import { useColors, useStyles } from '@/presentation/providers/ThemeProvider';
 
 export default function MedicationsScreen() {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const now = useNow();
   const { status, policy } = useAuth();
   const canManage = usePermission(MEDICINES_MANAGE);
@@ -63,6 +66,8 @@ export default function MedicationsScreen() {
 }
 
 function ReminderList() {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const now = useNow();
   const { status, reminders, retry } = useTodaysReminders();
 
@@ -120,6 +125,8 @@ function ReminderList() {
 
 /** A patient's own medicines. Only the care team adds, changes or stops them, so a patient just reads. */
 function MyMedicines({ canManage }: { canManage: boolean }) {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const now = useNow();
   const { status, medicines, retry } = useMedicineList();
   const today = dayKey(now);
@@ -157,6 +164,8 @@ function MyMedicines({ canManage }: { canManage: boolean }) {
 
 /** The medicines of every patient a caregiver looks after, with the buttons to add, change and stop them. */
 function PatientsMedicines() {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const now = useNow();
   const { status, medicines, people, retry } = useMedicineList();
   const today = dayKey(now);
@@ -201,6 +210,8 @@ interface MedicineCardProps {
 }
 
 function MedicineCard({ medicine, today, canManage }: MedicineCardProps) {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const { stop, changeDosage } = useMedicineList();
   const active = isMedicineActive(medicine, today);
   const [confirming, setConfirming] = useState(false);
@@ -287,7 +298,7 @@ function MedicineCard({ medicine, today, canManage }: MedicineCardProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   section: { marginTop: spacing.xl, gap: spacing.md },
   sectionTitle: { marginBottom: spacing.xs },
   group: { gap: spacing.md, marginTop: spacing.md },

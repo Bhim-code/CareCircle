@@ -33,7 +33,8 @@ import { TextLink } from '@/presentation/components/TextLink';
 import { InlineLoading } from '@/presentation/components/InlineLoading';
 import { useAuth } from '@/presentation/providers/AuthProvider';
 import { useEntries } from '@/presentation/providers/RecordEntriesProvider';
-import { colors, radius, spacing } from '@/presentation/theme/theme';
+import { radius, spacing, type Palette } from '@/presentation/theme/theme';
+import { useColors, useStyles } from '@/presentation/providers/ThemeProvider';
 
 function goBack() {
   if (router.canGoBack()) router.back();
@@ -46,6 +47,7 @@ function asKind(value: string | undefined): EntryKind | null {
 
 /** One screen for adding a record and for editing one. `id` in the address means editing. */
 export default function EntryFormScreen() {
+  const colors = useColors();
   const { kind: kindParam, id } = useLocalSearchParams<{ kind?: string; id?: string }>();
   const { user } = useAuth();
   const { status, entries, add, update, clients } = useEntries();
@@ -99,6 +101,7 @@ export default function EntryFormScreen() {
 }
 
 function BackLink() {
+  const styles = useStyles(createStyles);
   return (
     <View style={styles.back}>
       <TextLink label="‹ Back" onPress={goBack} />
@@ -116,6 +119,8 @@ interface FormProps {
 }
 
 function EntryForm({ kind, editingId, initial, loadClients, onSave }: FormProps) {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const [draft, setDraft] = useState<EntryDraft>(initial);
   const [errors, setErrors] = useState<DraftErrors>({});
   const [saving, setSaving] = useState(false);
@@ -393,6 +398,7 @@ function EntryForm({ kind, editingId, initial, loadClients, onSave }: FormProps)
 }
 
 function FieldError({ message }: { message: string }) {
+  const colors = useColors();
   return (
     <AppText variant="caption" color={colors.danger} accessibilityLiveRegion="polite">
       {message}
@@ -400,7 +406,7 @@ function FieldError({ message }: { message: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   back: { alignItems: 'flex-start' },
   title: { marginTop: spacing.sm, marginBottom: spacing.md },
   block: { marginBottom: spacing.md },
