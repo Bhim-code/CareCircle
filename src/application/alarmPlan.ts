@@ -30,11 +30,29 @@ export interface PlannedRing {
 const MINUTE = 60 * 1000;
 
 /**
- * The phone allows only a limited number of waiting notifications (iOS keeps
- * 64), so only the next day and a half is planned, and never more than this.
+ * Alarms are planned a week ahead, so they keep ringing when the app is not
+ * opened for days. The phone allows only a limited number of waiting
+ * notifications (iOS keeps 64), so never more than MAX_PLANNED_RINGS: with many
+ * doses a day the plan simply covers fewer days.
  */
-export const PLAN_HORIZON_HOURS = 36;
+export const PLAN_DAYS_AHEAD = 7;
+export const PLAN_HORIZON_HOURS = PLAN_DAYS_AHEAD * 24;
 export const MAX_PLANNED_RINGS = 60;
+
+/**
+ * The days after today whose doses are loaded for alarms ("YYYY-MM-DD", local):
+ * tomorrow up to PLAN_DAYS_AHEAD days from today.
+ */
+export function daysToPlan(now: Date, daysAhead: number = PLAN_DAYS_AHEAD): string[] {
+  const days: string[] = [];
+  for (let offset = 1; offset <= daysAhead; offset += 1) {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+    const month = String(day.getMonth() + 1).padStart(2, '0');
+    const date = String(day.getDate()).padStart(2, '0');
+    days.push(`${day.getFullYear()}-${month}-${date}`);
+  }
+  return days;
+}
 
 export const RING_PREFIX = 'ring:';
 export const SNOOZE_PREFIX = 'snooze:';

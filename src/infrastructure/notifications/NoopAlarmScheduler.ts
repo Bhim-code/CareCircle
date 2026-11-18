@@ -16,6 +16,10 @@ export class NoopAlarmScheduler implements IAlarmScheduler {
     return 'unavailable';
   }
   async openSettings(): Promise<void> {}
+  async isBatteryRestricted(): Promise<boolean> {
+    return false;
+  }
+  async openBatterySettings(): Promise<void> {}
   async sync(_rings: readonly PlannedRing[], _look: AlarmLook, _answered: ReadonlySet<string>): Promise<void> {}
   async snooze(_id: string, _alarm: PlannedRing, _look: AlarmLook): Promise<void> {}
   async cancelFor(_reminderId: string): Promise<void> {}

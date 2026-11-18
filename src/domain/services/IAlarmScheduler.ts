@@ -27,6 +27,15 @@ export interface IAlarmScheduler {
   openSettings(): Promise<void>;
 
   /**
+   * True when the phone's battery saving may delay or silence alarms for this app.
+   * Only Android does this; elsewhere it is always false.
+   */
+  isBatteryRestricted(): Promise<boolean>;
+
+  /** Opens the phone's page where battery saving can be turned off for this app. */
+  openBatterySettings(): Promise<void>;
+
+  /**
    * Makes the waiting alarms match `rings`. Alarms from a Snooze are left
    * alone, unless their dose is in `answeredIds`.
    */

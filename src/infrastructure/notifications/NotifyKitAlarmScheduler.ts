@@ -126,6 +126,20 @@ export class NotifyKitAlarmScheduler implements IAlarmScheduler {
     return this.getPermission();
   }
 
+  async isBatteryRestricted(): Promise<boolean> {
+    if (Platform.OS !== 'android') return false;
+    try {
+      return await notifee.isBatteryOptimizationEnabled();
+    } catch {
+      return false;
+    }
+  }
+
+  async openBatterySettings(): Promise<void> {
+    if (Platform.OS !== 'android') return;
+    await notifee.openBatteryOptimizationSettings();
+  }
+
   async openSettings(): Promise<void> {
     const settings = await notifee.getNotificationSettings();
     if (

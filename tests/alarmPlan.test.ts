@@ -50,9 +50,9 @@ describe('planRings', () => {
     assert.deepEqual(rings.map((ring) => ring.reminderId), ['early', 'late']);
   });
 
-  it('plans tomorrow morning tonight, but not days ahead', () => {
-    const rings = planRings([dose('t', at(8, 0, 13)), dose('far', at(8, 0, 15))], at(21));
-    assert.deepEqual(rings.map((ring) => ring.reminderId), ['t']);
+  it('plans tomorrow morning tonight and the days after, but not beyond a week', () => {
+    const rings = planRings([dose('t', at(8, 0, 13)), dose('soon', at(8, 0, 15)), dose('far', at(8, 0, 21))], at(21));
+    assert.deepEqual(rings.map((ring) => ring.reminderId), ['t', 'soon']);
   });
 
   it('never plans more than the phone can hold', () => {
