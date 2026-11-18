@@ -9,7 +9,7 @@ export interface SignUpInput {
   readonly role?: Role;
   /**
    * Set for "I care for a family member": the backend creates this family group and makes the
-   * signer its supervisor. No role is sent with it.
+   * signer its manager. No role is sent with it.
    */
   readonly family?: { readonly groupName: string };
 }
@@ -20,7 +20,7 @@ export interface SignUpResult {
   /** True when the person must open a link in their email before signing in. */
   readonly needsEmailConfirmation: boolean;
   /**
-   * True when a family group was created for a supervisor. Supervisors use the admin page, not
+   * True when a family group was created for a manager. Managers use the admin page, not
    * this app, so nobody is signed in here.
    */
   readonly familyCreated?: boolean;

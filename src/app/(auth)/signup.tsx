@@ -55,7 +55,7 @@ export default function SignUpScreen() {
         <View style={styles.header}>
           <AppText variant="title">Your family group is ready</AppText>
           <AppText color={colors.inkSoft}>
-            {familyCreated.groupName} is created, and you are its supervisor. Add your relative and link
+            {familyCreated.groupName} is created, and you are its manager. Add your relative and link
             their caregivers on the CareCircle admin page. Sign in there with {familyCreated.email}.
           </AppText>
           <AppText color={colors.inkSoft}>
@@ -95,7 +95,7 @@ export default function SignUpScreen() {
 
       <Banner tone="info">
         {role === 'family'
-          ? 'You become the supervisor of your family group. You add your relative and link their caregivers.'
+          ? 'You become the manager of your family group. You add your relative and link their caregivers.'
           : 'Your choice below is a request. After you sign up, a supervisor confirms your account type and approves your account. You can use the app as soon as that is done.'}
       </Banner>
 
