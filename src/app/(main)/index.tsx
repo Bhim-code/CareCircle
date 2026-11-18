@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { firstName, greetingFor } from '@/application/greeting';
 import { sectionsFor } from '@/application/navigation';
@@ -28,8 +28,8 @@ import { colors, radius, roleAccent, spacing } from '@/presentation/theme/theme'
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 /** One short notice with an icon, shown under "Your updates". */
-function Update({ icon, title, text }: { icon: IconName; title: string; text: string }) {
-  return (
+function Update({ icon, title, text, onPress }: { icon: IconName; title: string; text: string; onPress?: () => void }) {
+  const content = (
     <View style={styles.update}>
       <View style={styles.updateIcon}>
         <Ionicons name={icon} size={26} color={colors.harbor} />
@@ -39,6 +39,14 @@ function Update({ icon, title, text }: { icon: IconName; title: string; text: st
         <AppText color={colors.inkSoft}>{text}</AppText>
       </View>
     </View>
+  );
+  // With an action, the whole row is one button.
+  return onPress ? (
+    <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress}>
+      {content}
+    </Pressable>
+  ) : (
+    content
   );
 }
 
@@ -222,6 +230,14 @@ export default function HomeScreen() {
             icon="notifications-outline"
             title="No alerts right now"
             text="You will be notified here if someone misses a reminder."
+          />
+        </Can>
+        <Can permission="patients.monitor">
+          <Update
+            icon="document-text-outline"
+            title="Shift notes"
+            text="Read how the last shift went and write yours."
+            onPress={() => router.push('/shift-notes')}
           />
         </Can>
         <Can permission="patients.monitor">
