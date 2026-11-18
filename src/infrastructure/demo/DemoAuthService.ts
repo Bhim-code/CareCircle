@@ -134,7 +134,7 @@ export class DemoAuthService implements IAuthService {
 /** The same defaults the real backend gives each role. */
 function demoPermissions(role: AuthUser['role']): readonly string[] {
   if (role === 'caregiver') {
-    return ['tasks.view', 'tasks.complete', 'medicines.manage', 'entries.write.behavioural', 'entries.write.incident', 'entries.write.medication'];
+    return ['tasks.view', 'tasks.complete', 'medicines.manage', 'medicines.give', 'shiftnotes.write', 'entries.write.behavioural', 'entries.write.incident', 'entries.write.medication'];
   }
   if (role === 'patient') {
     return ['tasks.view', 'documents.view', 'documents.upload', 'entries.write.medical', 'entries.write.incident', 'entries.write.medication'];

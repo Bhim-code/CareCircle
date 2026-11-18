@@ -13,4 +13,8 @@ export class HttpProfileService implements IProfileService {
     }
     return (answer as { name: string }).name;
   }
+
+  async updateTimezone(timezone: string): Promise<void> {
+    await this.api.patch<unknown>('/me', { timezone });
+  }
 }

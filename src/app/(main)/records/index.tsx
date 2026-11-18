@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import {
   RECORD_FILTERS,
@@ -14,6 +14,9 @@ import {
 } from '@/application/healthRecords';
 import {
   ENTRY_FILTERS,
+  ENTRY_PERIODS,
+  periodLabel,
+  type EntryPeriod,
   KIND_HELP,
   KIND_LABEL,
   addableKinds,
@@ -129,8 +132,19 @@ function AddRecordButtons({ kinds }: { kinds: EntryKind[] }) {
 /** The written records: incidents, medical, behavioural and medication notes. */
 function EntriesList() {
   const { user, policy } = useAuth();
-  const { status, entries, retry } = useEntries();
+  const { status, entries, retry, clients, period, setPeriod, patientId, setPatientId } = useEntries();
   const [filter, setFilter] = useState<EntryFilter>('all');
+  // A caregiver with several patients can look at one at a time.
+  const [patients, setPatients] = useState<readonly { id: string; name: string }[]>([]);
+  useEffect(() => {
+    let active = true;
+    void clients().then((people) => {
+      if (active) setPatients(people);
+    });
+    return () => {
+      active = false;
+    };
+  }, [clients]);
 
   const counts = useMemo(() => countEntries(entries), [entries]);
   const shown = useMemo(() => sortEntries(filterEntries(entries, filter)), [entries, filter]);
@@ -154,6 +168,20 @@ function EntriesList() {
 
   return (
     <>
+      <FilterChips<EntryPeriod>
+        accessibilityLabel="Show records from"
+        selected={period}
+        onSelect={setPeriod}
+        options={ENTRY_PERIODS.map((value) => ({ value, label: periodLabel(value) }))}
+      />
+      {patients.length > 1 ? (
+        <FilterChips
+          accessibilityLabel="Show records for"
+          selected={patientId ?? 'all'}
+          onSelect={(value) => setPatientId(value === 'all' ? null : value)}
+          options={[{ value: 'all', label: 'Everyone' }, ...patients.map((p) => ({ value: p.id, label: p.name }))]}
+        />
+      ) : null}
       {entries.length > 0 ? (
         <FilterChips
           accessibilityLabel="Filter by type of record"
@@ -169,7 +197,11 @@ function EntriesList() {
 
       {shown.length === 0 ? (
         <Card title="Nothing here yet">
-          <AppText color={colors.inkSoft}>{entryEmptyMessage(filter, entries.length)}</AppText>
+          <AppText color={colors.inkSoft}>
+            {entries.length === 0 && period !== 'all'
+              ? 'No records in this time. Choose a longer period.'
+              : entryEmptyMessage(filter, entries.length)}
+          </AppText>
         </Card>
       ) : (
         shown.map((entry) => (

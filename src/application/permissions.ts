@@ -13,6 +13,7 @@ export const DOCUMENTS_VIEW = 'documents.view';
 export const DOCUMENTS_UPLOAD = 'documents.upload';
 /** Adding and stopping medicines and changing their dosage. Caregivers have it by default; patients do not. */
 export const MEDICINES_MANAGE = 'medicines.manage';
+export const MEDICINES_GIVE = 'medicines.give';
 
 /** Whether the person may do something. A missing list means nothing is allowed. */
 export function hasPermission(permissions: readonly string[] | undefined, permission: string): boolean {

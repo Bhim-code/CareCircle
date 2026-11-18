@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
+import { MEDICINES_GIVE, hasPermission } from '@/application/permissions';
 import { describeProfileError, validateNewName } from '@/application/profile';
 import { formatTime } from '@/application/reminders';
 import { profileSectionsFor } from '@/application/profileSections';
@@ -169,6 +170,15 @@ export default function ProfileScreen() {
           />
         </View>
       </Card>
+
+      {hasPermission(user.permissions, MEDICINES_GIVE) ? (
+        <Card title="My signature" accent={accent}>
+          <AppText color={colors.inkSoft}>Every dose you record is signed with your initials and signature.</AppText>
+          <View style={styles.support}>
+            <Button label="Set or see my signature" variant="secondary" onPress={() => router.push('/signature')} />
+          </View>
+        </Card>
+      ) : null}
 
       {sections.caregiverContacts ? (
         <Card title="Privacy" accent={accent}>
