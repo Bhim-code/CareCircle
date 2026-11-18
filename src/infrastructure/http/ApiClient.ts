@@ -1,3 +1,4 @@
+import { liveSocketUrl } from '../../application/liveUpdates';
 import { ApiError } from './ApiError';
 import type { ApiTokens, TokenStore } from './TokenStore';
 
@@ -127,6 +128,21 @@ export class ApiClient {
     return () => {
       this.deniedListeners.delete(listener);
     };
+  }
+
+  /**
+   * The access token for the live line. With `renew` the app gets a new one first, which is what
+   * the server asks for when it closes the line with "sign in again".
+   */
+  async currentAccessToken(renew = false): Promise<string> {
+    const current = await this.tokens.get();
+    if (!current) throw this.sessionEnded();
+    return renew ? this.renewAfterRejection(current.accessToken) : current.accessToken;
+  }
+
+  /** The live line's address, for example ws://192.168.2.37:8000/notifications/live. */
+  liveUrl(): string {
+    return liveSocketUrl(this.baseUrl);
   }
 
   /**

@@ -13,6 +13,7 @@ import type { IMedicineService } from './domain/services/IMedicineService';
 import type { IPreferencesStore } from './domain/services/IPreferencesStore';
 import type { IAccessLogService } from './domain/services/IAccessLogService';
 import type { INotificationService } from './domain/services/INotificationService';
+import type { ILiveUpdates } from './domain/services/ILiveUpdates';
 import type { ICaregiverDoseService } from './domain/services/ICaregiverDoseService';
 import type { IPushEvents } from './domain/services/IPushEvents';
 import type { IPreferencesSync } from './domain/services/IPreferencesSync';
@@ -35,6 +36,8 @@ import { DemoAccessLogService } from './infrastructure/demo/DemoAccessLogService
 import { EmptyAccessLogService } from './infrastructure/supabase/EmptyAccessLogService';
 import { HttpAccessLogService } from './infrastructure/http/HttpAccessLogService';
 import { HttpNotificationService } from './infrastructure/http/HttpNotificationService';
+import { HttpLiveUpdates } from './infrastructure/http/HttpLiveUpdates';
+import { EmptyLiveUpdates } from './infrastructure/http/EmptyLiveUpdates';
 import { DemoNotificationService } from './infrastructure/demo/DemoNotificationService';
 import { EmptyNotificationService } from './infrastructure/supabase/EmptyNotificationService';
 import { DemoCaregiverDoseService } from './infrastructure/demo/DemoCaregiverDoseService';
@@ -272,6 +275,12 @@ export function createNotificationService(): INotificationService {
   if (shouldUseDemo()) return new DemoNotificationService();
   if (isApiConfigured) return new HttpNotificationService(createApiClient());
   return new EmptyNotificationService();
+}
+
+/** The live line that says when something changed: only the backend has one. */
+export function createLiveUpdates(): ILiveUpdates {
+  if (shouldUseDemo() || !isApiConfigured) return new EmptyLiveUpdates();
+  return new HttpLiveUpdates(createApiClient());
 }
 
 /**
