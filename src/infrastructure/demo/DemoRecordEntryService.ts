@@ -1,6 +1,6 @@
 import type { Person } from '../../domain/entities/Person';
 import type { EntryAuthor, RecordEntry, RecordEntryInput } from '../../domain/entities/RecordEntry';
-import type { IRecordEntryService } from '../../domain/services/IRecordEntryService';
+import type { EntryQuery, IRecordEntryService } from '../../domain/services/IRecordEntryService';
 import { DEMO_CAREGIVER_ID, DEMO_PATIENT_ID } from './demoIds';
 
 const PATIENT: EntryAuthor = { id: DEMO_PATIENT_ID, name: 'Ana Patient', role: 'patient' };
@@ -94,9 +94,16 @@ export class DemoRecordEntryService implements IRecordEntryService {
     return this.latencyMs > 0 ? new Promise((resolve) => setTimeout(resolve, this.latencyMs)) : Promise.resolve();
   }
 
-  async list(viewerId: string): Promise<readonly RecordEntry[]> {
+  async list(viewerId: string, query: EntryQuery = {}): Promise<readonly RecordEntry[]> {
     await this.pause();
-    return [...(this.byPatient.get(this.patientFor(viewerId)) ?? [])];
+    const all = this.byPatient.get(this.patientFor(viewerId)) ?? [];
+    // Like the server: a day counts from midnight UTC, and a patient the viewer does not look after gives nothing.
+    const from = query.from ? new Date(`${query.from}T00:00:00Z`).getTime() : null;
+    return all.filter(
+      (entry) =>
+        (from === null || new Date(entry.occurredAt).getTime() >= from) &&
+        (query.patientId === undefined || entry.patientId === query.patientId),
+    );
   }
 
   async add(author: EntryAuthor, input: RecordEntryInput): Promise<RecordEntry> {

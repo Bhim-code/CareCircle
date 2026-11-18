@@ -8,4 +8,8 @@ export class DemoProfileService implements IProfileService {
     if (this.latencyMs > 0) await new Promise((resolve) => setTimeout(resolve, this.latencyMs));
     return name.trim();
   }
+
+  async updateTimezone(_timezone: string): Promise<void> {
+    if (this.latencyMs > 0) await new Promise((resolve) => setTimeout(resolve, this.latencyMs));
+  }
 }
