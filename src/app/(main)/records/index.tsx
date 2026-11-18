@@ -43,18 +43,21 @@ import { InlineLoading } from '@/presentation/components/InlineLoading';
 import { useAuth } from '@/presentation/providers/AuthProvider';
 import { useDocumentList } from '@/presentation/providers/HealthRecordsProvider';
 import { useEntries } from '@/presentation/providers/RecordEntriesProvider';
-import { colors, radius, roleAccent, spacing } from '@/presentation/theme/theme';
+import { radius, spacing, roleAccentFor, type Palette } from '@/presentation/theme/theme';
+import { useColors, useStyles } from '@/presentation/providers/ThemeProvider';
 
 type Section = 'entries' | 'documents';
 
 export default function HealthRecordsScreen() {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const { user, policy } = useAuth();
   const [section, setSection] = useState<Section>('entries');
 
   // The route guard guarantees a signed-in user; this keeps TypeScript honest.
   if (!user || !policy) return null;
 
-  const accent = roleAccent[user.role].foreground;
+  const accent = roleAccentFor(colors)[user.role].foreground;
   const canSeeDocuments = hasPermission(user.permissions, DOCUMENTS_VIEW);
   const canSeeEntries = policy.can('entries.view');
 
@@ -94,6 +97,8 @@ export default function HealthRecordsScreen() {
  * near the top of the screen. A role only sees the kinds it is allowed to write.
  */
 function AddRecordButtons({ kinds }: { kinds: EntryKind[] }) {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const [open, setOpen] = useState(false);
   if (kinds.length === 0) return null;
   return (
@@ -131,6 +136,7 @@ function AddRecordButtons({ kinds }: { kinds: EntryKind[] }) {
 
 /** The written records: incidents, medical, behavioural and medication notes. */
 function EntriesList() {
+  const colors = useColors();
   const { user, policy } = useAuth();
   const { status, entries, retry, clients, period, setPeriod, patientId, setPatientId } = useEntries();
   const [filter, setFilter] = useState<EntryFilter>('all');
@@ -221,6 +227,8 @@ function EntriesList() {
 }
 
 function RecordsList({ accent, canAdd }: { accent: string; canAdd: boolean }) {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const { status, records, retry } = useDocumentList();
   const [filter, setFilter] = useState<RecordFilter>('all');
 
@@ -289,7 +297,7 @@ function RecordsList({ accent, canAdd }: { accent: string; canAdd: boolean }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   title: { marginTop: spacing.sm, marginBottom: spacing.lg },
   addBox: { marginBottom: spacing.lg },
   choices: { marginTop: spacing.md },

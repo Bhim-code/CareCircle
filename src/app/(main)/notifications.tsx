@@ -11,7 +11,8 @@ import { Screen } from '@/presentation/components/Screen';
 import { TextLink } from '@/presentation/components/TextLink';
 import { useAuth } from '@/presentation/providers/AuthProvider';
 import { useNotificationList } from '@/presentation/providers/NotificationsProvider';
-import { colors, radius, spacing } from '@/presentation/theme/theme';
+import { radius, spacing, type Palette } from '@/presentation/theme/theme';
+import { useColors, useStyles } from '@/presentation/providers/ThemeProvider';
 
 function goBack() {
   if (router.canGoBack()) router.back();
@@ -20,6 +21,8 @@ function goBack() {
 
 /** The person's notifications, newest first. Opening one marks it as read. */
 export default function NotificationsScreen() {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const { user } = useAuth();
   const { status, list, message, retry, markRead, markAllRead } = useNotificationList();
   const days = useMemo(() => groupNotificationsByDay(list.items, new Date()), [list.items]);
@@ -92,7 +95,7 @@ export default function NotificationsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   back: { alignItems: 'flex-start' },
   title: { marginTop: spacing.sm, marginBottom: spacing.xs },
   intro: { marginBottom: spacing.md },

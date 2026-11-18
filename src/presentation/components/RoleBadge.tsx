@@ -1,7 +1,8 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Role } from '../../domain/entities/Role';
-import { radius, roleAccent, spacing } from '../theme/theme';
+import { radius, spacing, roleAccentFor } from '../theme/theme';
+import { useColors } from '../providers/ThemeProvider';
 import { AppText } from './AppText';
 
 interface RoleBadgeProps {
@@ -10,7 +11,8 @@ interface RoleBadgeProps {
 }
 
 export function RoleBadge({ role, label }: RoleBadgeProps) {
-  const accent = roleAccent[role];
+  const colors = useColors();
+  const accent = roleAccentFor(colors)[role];
   return (
     <View style={[styles.badge, { backgroundColor: accent.background }]}>
       <AppText variant="label" color={accent.foreground}>

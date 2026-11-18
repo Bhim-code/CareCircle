@@ -9,10 +9,12 @@ import { Card } from '@/presentation/components/Card';
 import { Screen } from '@/presentation/components/Screen';
 import { useApprovalWatch } from '@/presentation/hooks/useApprovalWatch';
 import { useAuth } from '@/presentation/providers/AuthProvider';
-import { colors, spacing } from '@/presentation/theme/theme';
+import { spacing } from '@/presentation/theme/theme';
+import { useColors } from '@/presentation/providers/ThemeProvider';
 
 /** Shown to someone who has signed up but whom no supervisor has approved yet. */
 export default function WaitingForApprovalScreen() {
+  const colors = useColors();
   const { pendingUser, checkApproval, signOut } = useAuth();
   const { checking, last, checkNow } = useApprovalWatch(checkApproval);
 

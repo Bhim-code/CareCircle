@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { colors, radius, spacing, touchTarget } from '../theme/theme';
+import { radius, spacing, touchTarget, type Palette } from '../theme/theme';
+import { useColors, useStyles } from '../providers/ThemeProvider';
 import { AppText } from './AppText';
 
 export interface FilterChipOption<T extends string> {
@@ -25,6 +26,8 @@ export function FilterChips<T extends string>({
   onSelect,
   accessibilityLabel,
 }: FilterChipsProps<T>) {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={accessibilityLabel} style={styles.row}>
       {options.map((option) => {
@@ -39,7 +42,7 @@ export function FilterChips<T extends string>({
             onPress={() => onSelect(option.value)}
             style={[styles.chip, active ? styles.chipActive : styles.chipIdle]}
           >
-            <AppText variant="label" color={active ? colors.white : colors.harbor}>
+            <AppText variant="label" color={active ? colors.onHarbor : colors.harbor}>
               {text}
             </AppText>
           </Pressable>
@@ -49,7 +52,7 @@ export function FilterChips<T extends string>({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
   chip: {
     minHeight: touchTarget,

@@ -11,13 +11,15 @@ import { Screen } from '@/presentation/components/Screen';
 import { TextField } from '@/presentation/components/TextField';
 import { TextLink } from '@/presentation/components/TextLink';
 import { useAuth } from '@/presentation/providers/AuthProvider';
-import { colors, spacing } from '@/presentation/theme/theme';
+import { spacing } from '@/presentation/theme/theme';
+import { useColors } from '@/presentation/providers/ThemeProvider';
 
 /**
  * "Choose a new password", opened from the reset email (carecircle://reset-password?token=…).
  * It sits outside the signed-in and signed-out groups so the link works whoever is on the phone.
  */
 export default function ResetPasswordScreen() {
+  const colors = useColors();
   const router = useRouter();
   const { confirmPasswordReset } = useAuth();
   const token = readResetToken(useLocalSearchParams<{ token?: string | string[] }>().token);

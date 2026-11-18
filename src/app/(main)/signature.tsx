@@ -13,7 +13,8 @@ import { TextField } from '@/presentation/components/TextField';
 import { TextLink } from '@/presentation/components/TextLink';
 import { useSignature } from '@/presentation/hooks/useSignature';
 import { useAuth } from '@/presentation/providers/AuthProvider';
-import { colors, spacing } from '@/presentation/theme/theme';
+import { spacing } from '@/presentation/theme/theme';
+import { useColors } from '@/presentation/providers/ThemeProvider';
 
 function goBack() {
   if (router.canGoBack()) router.back();
@@ -22,6 +23,7 @@ function goBack() {
 
 /** The initials and signature that sign every dose a caregiver records. They can be set once. */
 export default function SignatureScreen() {
+  const colors = useColors();
   const { user } = useAuth();
   const [service] = useState(createSignatureService);
   const { status, current, saving, problems, message, retry, save } = useSignature(service, Boolean(user));

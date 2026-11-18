@@ -18,7 +18,8 @@ import { TextField } from '@/presentation/components/TextField';
 import { TextLink } from '@/presentation/components/TextLink';
 import { useShiftNotes } from '@/presentation/hooks/useShiftNotes';
 import { useAuth } from '@/presentation/providers/AuthProvider';
-import { colors, spacing } from '@/presentation/theme/theme';
+import { spacing } from '@/presentation/theme/theme';
+import { useColors } from '@/presentation/providers/ThemeProvider';
 
 function goBack() {
   if (router.canGoBack()) router.back();
@@ -27,6 +28,7 @@ function goBack() {
 
 /** How the last shift went, a place to write this shift's note, and the notes of the last week. */
 export default function ShiftNotesScreen() {
+  const colors = useColors();
   const { user } = useAuth();
   const [careLinks] = useState(createCareLinkService);
   const [service] = useState(createShiftNoteService);

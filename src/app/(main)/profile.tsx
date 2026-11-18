@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { MEDICINES_GIVE, hasPermission } from '@/application/permissions';
 import { describeProfileError, validateNewName } from '@/application/profile';
+import { THEME_PREFERENCES, THEME_PREFERENCE_LABELS } from '@/application/themePreference';
 import { formatTime } from '@/application/reminders';
 import { profileSectionsFor } from '@/application/profileSections';
 import { env } from '@/config/env';
@@ -23,10 +24,12 @@ import { mayInviteCaregivers } from '@/application/careLinks';
 import { useAuth } from '@/presentation/providers/AuthProvider';
 import { SNOOZE_CHOICES } from '@/domain/entities/UserPreferences';
 import { usePreferences } from '@/presentation/providers/PreferencesProvider';
-import { colors, roleAccent, spacing } from '@/presentation/theme/theme';
+import { spacing, roleAccentFor } from '@/presentation/theme/theme';
+import { useColors, useTheme } from '@/presentation/providers/ThemeProvider';
 
 /** One label and its value, e.g. "Email" and the address. */
 function DetailRow({ label, value }: { label: string; value: string }) {
+  const colors = useColors();
   return (
     <View style={styles.detail}>
       <AppText variant="caption" color={colors.inkSoft}>
@@ -107,6 +110,7 @@ function NameRow({ name }: { name: string }) {
 }
 
 export default function ProfileScreen() {
+  const colors = useColors();
   const { user, policy, signOut } = useAuth();
   const { preferences, saveFailed, syncPending, update } = usePreferences();
   const { loading, run } = useSubmit();
@@ -115,6 +119,7 @@ export default function ProfileScreen() {
   const [testRingsAt, setTestRingsAt] = useState<Date | null>(null);
   const [testBusy, setTestBusy] = useState(false);
   const [testFailed, setTestFailed] = useState(false);
+  const { preference: appearance, setPreference: setAppearance } = useTheme();
 
   useEffect(() => {
     if (!testRingsAt) return;
@@ -138,7 +143,7 @@ export default function ProfileScreen() {
   // The route guard guarantees both exist; this keeps TypeScript honest.
   if (!user || !policy) return null;
 
-  const accent = roleAccent[user.role].foreground;
+  const accent = roleAccentFor(colors)[user.role].foreground;
   const sections = profileSectionsFor(policy);
   const hasNotificationChoices = sections.reminderNotifications || sections.missedDoseAlerts;
 
@@ -191,6 +196,18 @@ export default function ProfileScreen() {
           </View>
         </Card>
       ) : null}
+
+      <Card title="Appearance" accent={accent}>
+        <AppText color={colors.inkSoft}>Choose how CareCircle looks. "Match my phone" follows the phone's light or dark setting.</AppText>
+        <View style={styles.support}>
+          <FilterChips
+            accessibilityLabel="Appearance"
+            options={THEME_PREFERENCES.map((value) => ({ value, label: THEME_PREFERENCE_LABELS[value] }))}
+            selected={appearance}
+            onSelect={setAppearance}
+          />
+        </View>
+      </Card>
 
       <Card title="Messages" accent={accent}>
         <AppText color={colors.inkSoft}>Read the messages about your account, such as a change to what you may do.</AppText>

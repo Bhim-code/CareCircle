@@ -3,7 +3,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { ROLES } from '../../domain/entities/Role';
 import { policyFor } from '../../application/policies/policyFor';
 import { useAuth } from '../providers/AuthProvider';
-import { colors, radius, roleAccent, spacing } from '../theme/theme';
+import { radius, spacing, roleAccentFor, type Palette } from '../theme/theme';
+import { useColors, useStyles } from '../providers/ThemeProvider';
 import { AppText } from './AppText';
 
 /**
@@ -12,12 +13,14 @@ import { AppText } from './AppText';
  * which only happens in development builds.
  */
 export function DevToolbar() {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const { dev, user } = useAuth();
   const [expanded, setExpanded] = useState(false);
 
   if (!dev) return null;
 
-  const accent = user ? roleAccent[user.role].foreground : colors.inkSoft;
+  const accent = user ? roleAccentFor(colors)[user.role].foreground : colors.inkSoft;
 
   if (!expanded) {
     return (
@@ -27,7 +30,7 @@ export function DevToolbar() {
         onPress={() => setExpanded(true)}
         style={[styles.collapsed, { backgroundColor: accent }]}
       >
-        <AppText variant="label" color={colors.white}>
+        <AppText variant="label" color={colors.onHarbor}>
           {dev.isActive ? 'DEV' : 'dev'}
         </AppText>
       </Pressable>
@@ -70,7 +73,7 @@ export function DevToolbar() {
                 key={role}
                 label={policyFor(role).displayName}
                 selected={selected}
-                tint={roleAccent[role].foreground}
+                tint={roleAccentFor(colors)[role].foreground}
                 onPress={() => dev.switchRole(role)}
               />
             );
@@ -86,13 +89,16 @@ function ToolButton({
   label,
   onPress,
   selected = false,
-  tint = colors.harbor,
+  tint,
 }: {
   label: string;
   onPress: () => void;
   selected?: boolean;
   tint?: string;
 }) {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
+  const accent = tint ?? colors.harbor;
   return (
     <Pressable
       accessibilityRole="button"
@@ -100,17 +106,17 @@ function ToolButton({
       onPress={onPress}
       style={[
         styles.toolButton,
-        { borderColor: tint, backgroundColor: selected ? tint : colors.paper },
+        { borderColor: accent, backgroundColor: selected ? accent : colors.paper },
       ]}
     >
-      <AppText variant="label" color={selected ? colors.white : tint}>
+      <AppText variant="label" color={selected ? colors.onHarbor : accent}>
         {label}
       </AppText>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   collapsed: {
     position: 'absolute',
     right: spacing.md,

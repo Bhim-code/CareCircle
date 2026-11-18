@@ -2,7 +2,8 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import React, { useRef, useState } from 'react';
 import { Image, Linking, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, radius, spacing } from '../theme/theme';
+import { radius, spacing, type Palette } from '../theme/theme';
+import { useColors, useStyles } from '../providers/ThemeProvider';
 import { AppText } from './AppText';
 import { Banner } from './Banner';
 import { Button } from './Button';
@@ -31,6 +32,8 @@ interface Shot {
  * - After the photo, the person reviews it, and can retake it before using it.
  */
 export function PhotoCapture({ onDone, onCancel }: PhotoCaptureProps) {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const [permission, requestPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);
@@ -153,7 +156,7 @@ export function PhotoCapture({ onDone, onCancel }: PhotoCaptureProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.ink },
   column: { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center', padding: spacing.lg },
   cancel: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', marginBottom: spacing.sm },

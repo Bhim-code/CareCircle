@@ -6,7 +6,7 @@
     "scheme": "carecircle",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "backgroundColor": "#EEF4F6",
     "ios": {
       "supportsTablet": true,

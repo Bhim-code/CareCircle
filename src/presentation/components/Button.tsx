@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { colors, radius, spacing, touchTarget, typography } from '../theme/theme';
+import { radius, spacing, touchTarget, typography, type Palette } from '../theme/theme';
+import { useColors } from '../providers/ThemeProvider';
 import { AppText } from './AppText';
 import { LoadingDots } from './LoadingDots';
 
@@ -14,14 +15,13 @@ interface ButtonProps {
   disabled?: boolean;
 }
 
-const palette: Record<
-  Variant,
-  { background: string; pressed: string; text: string; border: string }
-> = {
+const paletteFor = (
+  colors: Palette,
+): Record<Variant, { background: string; pressed: string; text: string; border: string }> => ({
   primary: {
     background: colors.harbor,
     pressed: colors.harborPressed,
-    text: colors.white,
+    text: colors.onHarbor,
     border: colors.harbor,
   },
   secondary: {
@@ -36,7 +36,7 @@ const palette: Record<
     text: colors.danger,
     border: colors.danger,
   },
-};
+});
 
 export function Button({
   label,
@@ -45,7 +45,8 @@ export function Button({
   loading = false,
   disabled = false,
 }: ButtonProps) {
-  const colorsFor = palette[variant];
+  const colors = useColors();
+  const colorsFor = paletteFor(colors)[variant];
   const inactive = disabled || loading;
 
   return (

@@ -28,7 +28,7 @@ import { PushRegistration } from '@/presentation/components/PushRegistration';
 import { PreferencesProvider } from '@/presentation/providers/PreferencesProvider';
 import { RecordEntriesProvider } from '@/presentation/providers/RecordEntriesProvider';
 import { RemindersProvider } from '@/presentation/providers/RemindersProvider';
-import { colors } from '@/presentation/theme/theme';
+import { useColors } from '@/presentation/providers/ThemeProvider';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -44,6 +44,7 @@ function tabOptions(title: string, icon: IconName, selectedIcon: IconName, spoke
 }
 
 export default function MainLayout() {
+  const colors = useColors();
   // Settings belong to the signed-in person, so they are only loaded in this part of the app.
   const [preferencesStore] = useState(createPreferencesStore);
   const [preferencesSync] = useState(createPreferencesSync);

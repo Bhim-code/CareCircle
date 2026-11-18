@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { colors, radius, spacing } from '../theme/theme';
+import { radius, spacing, type Palette } from '../theme/theme';
+import { useColors, useStyles } from '../providers/ThemeProvider';
 import { AppText } from './AppText';
 
 interface AccessRestrictedProps {
@@ -9,6 +10,8 @@ interface AccessRestrictedProps {
 }
 
 export function AccessRestricted({ yourRole }: AccessRestrictedProps) {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   return (
     <View style={styles.box} accessibilityRole="alert">
       <AppText variant="heading">Access restricted</AppText>
@@ -23,7 +26,7 @@ export function AccessRestricted({ yourRole }: AccessRestrictedProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   box: {
     backgroundColor: colors.paper,
     borderRadius: radius.card,

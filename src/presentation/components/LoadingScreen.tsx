@@ -1,7 +1,8 @@
 import React from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { LOGO_TO_DOTS_GAP, LOADING_LABEL, logoWidth } from '../../application/loadingDots';
-import { colors } from '../theme/theme';
+import { type Palette } from '../theme/theme';
+import { useStyles } from '../providers/ThemeProvider';
 import { BrandLogo } from './BrandLogo';
 import { LoadingDots } from './LoadingDots';
 
@@ -10,6 +11,7 @@ import { LoadingDots } from './LoadingDots';
  * It never waits for the network: the saved or built-in logo shows at once.
  */
 export function LoadingScreen() {
+  const styles = useStyles(createStyles);
   const { width } = useWindowDimensions();
   return (
     <View style={styles.container} accessible accessibilityRole="progressbar" accessibilityLabel={LOADING_LABEL}>
@@ -21,7 +23,7 @@ export function LoadingScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white },
+const createStyles = (colors: Palette) => StyleSheet.create({
+  container: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.paper },
   dots: { marginTop: LOGO_TO_DOTS_GAP },
 });

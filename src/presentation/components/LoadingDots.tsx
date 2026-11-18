@@ -14,6 +14,7 @@ import {
   stillLook,
   type MotionPreference,
 } from '../../application/loadingDots';
+import { useTheme } from '../providers/ThemeProvider';
 
 /** The phone's "reduce motion" setting. */
 const motionPreference: MotionPreference = {
@@ -40,7 +41,10 @@ interface LoadingDotsProps {
  * Three round dots that pulse one after another, calmly. Nothing spins or flashes. With
  * "reduce motion" switched on in the phone they stay still.
  */
-export function LoadingDots({ size = 12, color = DOT_COLOR, announce = true, label = LOADING_LABEL }: LoadingDotsProps) {
+export function LoadingDots({ size = 12, color, announce = true, label = LOADING_LABEL }: LoadingDotsProps) {
+  const { scheme, colors } = useTheme();
+  // The logo's green is too dark to see on the dark look, so the dots use the accent colour there.
+  const dotColor = color ?? (scheme === 'dark' ? colors.harbor : DOT_COLOR);
   const progress = useRef(Array.from({ length: DOT_COUNT }, () => new Animated.Value(0))).current;
   // Still until the phone says reduce motion is off, so the dots never move for someone who asked them not to.
   const [still, setStill] = useState(true);
@@ -80,7 +84,7 @@ export function LoadingDots({ size = 12, color = DOT_COLOR, announce = true, lab
         <Animated.View
           key={index}
           style={[
-            { width: size, height: size, borderRadius: size / 2, backgroundColor: color },
+            { width: size, height: size, borderRadius: size / 2, backgroundColor: dotColor },
             still
               ? { opacity: rest.opacity, transform: [{ scale: rest.scale }] }
               : {

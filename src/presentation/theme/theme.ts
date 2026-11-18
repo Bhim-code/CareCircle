@@ -6,13 +6,47 @@ import type { Role } from '../../domain/entities/Role';
  * 18px body text, high contrast, and 56px touch targets.
  *
  * Palette: harbour blue as the one strong colour, cool off-white surfaces,
- * and amber reserved for the caregiver role and for attention states.
+ * and amber reserved for the caregiver role and for attention states. A dark look
+ * keeps the same jobs with deep surfaces and brighter accents.
  */
-export const colors = {
+
+/** Every colour the app uses, by job. The same names have different values in the light and dark looks. */
+export interface Palette {
+  /** Main text. */
+  ink: string;
+  /** Quieter text: hints, captions, secondary lines. */
+  inkSoft: string;
+  /** The one strong colour: links, icons, the main button. */
+  harbor: string;
+  /** The main button while it is pressed. */
+  harborPressed: string;
+  /** Text and icons placed on top of `harbor`. */
+  onHarbor: string;
+  /** The page behind everything. */
+  mist: string;
+  /** Cards and fields, which sit on the page. */
+  paper: string;
+  /** Thin borders and dividers. */
+  line: string;
+  /** A pale wash of `harbor`: selected rows, info boxes. */
+  tint: string;
+  amber: string;
+  amberTint: string;
+  danger: string;
+  dangerTint: string;
+  success: string;
+  successTint: string;
+  /** Always white, for text over a photo or a dark overlay. */
+  white: string;
+}
+
+/** The light look. */
+export const lightColors: Palette = {
   ink: '#14232B',
   inkSoft: '#4A6270',
   harbor: '#1F5F7A',
   harborPressed: '#17495E',
+  onHarbor: '#FFFFFF',
   mist: '#EEF4F6',
   paper: '#FFFFFF',
   line: '#C5D5DC',
@@ -24,7 +58,27 @@ export const colors = {
   success: '#1E7B4F',
   successTint: '#E3F4EA',
   white: '#FFFFFF',
-} as const;
+};
+
+/** The dark look: deep blue-grey surfaces with light text, and brighter accents so they still read on dark. */
+export const darkColors: Palette = {
+  ink: '#E8F0F3',
+  inkSoft: '#A6BBC6',
+  harbor: '#6BB6D6',
+  harborPressed: '#8CC9E4',
+  onHarbor: '#08222D',
+  mist: '#0F1A20',
+  paper: '#17252D',
+  line: '#35505E',
+  tint: '#1F3A47',
+  amber: '#F2B15C',
+  amberTint: '#3A2A12',
+  danger: '#FF8A80',
+  dangerTint: '#3F1E1C',
+  success: '#6FD3A0',
+  successTint: '#14301F',
+  white: '#FFFFFF',
+};
 
 export const spacing = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xxl: 48 } as const;
 
@@ -43,7 +97,10 @@ export const typography: Record<TextVariant, TextStyle> = {
   caption: { fontSize: 14, lineHeight: 20, fontWeight: '400' },
 };
 
-export const roleAccent: Record<Role, { foreground: string; background: string }> = {
-  patient: { foreground: colors.harbor, background: colors.tint },
-  caregiver: { foreground: colors.amber, background: colors.amberTint },
-};
+/** The colours that mark each role, in the given look. */
+export function roleAccentFor(colors: Palette): Record<Role, { foreground: string; background: string }> {
+  return {
+    patient: { foreground: colors.harbor, background: colors.tint },
+    caregiver: { foreground: colors.amber, background: colors.amberTint },
+  };
+}

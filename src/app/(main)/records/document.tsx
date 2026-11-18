@@ -12,7 +12,8 @@ import { TextLink } from '@/presentation/components/TextLink';
 import { InlineLoading } from '@/presentation/components/InlineLoading';
 import { useAuth } from '@/presentation/providers/AuthProvider';
 import { useDocumentList } from '@/presentation/providers/HealthRecordsProvider';
-import { colors, radius, spacing } from '@/presentation/theme/theme';
+import { radius, spacing, type Palette } from '@/presentation/theme/theme';
+import { useColors, useStyles } from '@/presentation/providers/ThemeProvider';
 
 function goBack() {
   if (router.canGoBack()) router.back();
@@ -20,6 +21,8 @@ function goBack() {
 }
 
 export default function DocumentScreen() {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { user } = useAuth();
   const { status, records, remove, freshLink } = useDocumentList();
@@ -122,7 +125,7 @@ export default function DocumentScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   back: { alignItems: 'flex-start' },
   title: { marginTop: spacing.sm, marginBottom: spacing.md },
   image: { width: '100%', height: 360, borderRadius: radius.card, backgroundColor: colors.paper, marginVertical: spacing.md },

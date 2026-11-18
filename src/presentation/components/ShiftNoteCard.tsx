@@ -2,11 +2,14 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { moodLabel, noteDayLabel, noteMarks } from '../../application/shiftNotes';
 import type { ShiftNote } from '../../domain/entities/ShiftNote';
-import { colors, radius, spacing } from '../theme/theme';
+import { radius, spacing, type Palette } from '../theme/theme';
+import { useColors, useStyles } from '../providers/ThemeProvider';
 import { AppText } from './AppText';
 
 /** One signed shift note: the day and shift, the mood, the words, and who signed it. */
 export function ShiftNoteCard({ note }: { note: ShiftNote }) {
+  const colors = useColors();
+  const styles = useStyles(createStyles);
   const mood = moodLabel(note.mood);
   const marks = noteMarks(note);
   return (
@@ -33,7 +36,7 @@ export function ShiftNoteCard({ note }: { note: ShiftNote }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   card: {
     gap: spacing.xs,
     backgroundColor: colors.paper,

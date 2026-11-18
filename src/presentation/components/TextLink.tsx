@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet } from 'react-native';
-import { colors } from '../theme/theme';
+import { useColors } from '../providers/ThemeProvider';
 import { AppText } from './AppText';
 
 interface TextLinkProps {
@@ -9,6 +9,7 @@ interface TextLinkProps {
 }
 
 export function TextLink({ label, onPress }: TextLinkProps) {
+  const colors = useColors();
   return (
     <Pressable
       accessibilityRole="link"
