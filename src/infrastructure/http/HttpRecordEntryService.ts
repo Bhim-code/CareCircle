@@ -2,7 +2,7 @@ import type { EntryAuthor, EntryKind, IncidentSeverity, Mood, RecordEntry, Recor
 import { ENTRY_KINDS, INCIDENT_SEVERITIES, MOODS } from '../../domain/entities/RecordEntry';
 import type { Person } from '../../domain/entities/Person';
 import { isRole, type Role } from '../../domain/entities/Role';
-import type { IRecordEntryService } from '../../domain/services/IRecordEntryService';
+import type { EntryQuery, IRecordEntryService } from '../../domain/services/IRecordEntryService';
 import { ApiClient } from './ApiClient';
 import { ApiError } from './ApiError';
 
@@ -90,8 +90,10 @@ export class HttpRecordEntryService implements IRecordEntryService {
     private readonly appendPhoto: AppendPhoto = appendPhonePhoto,
   ) {}
 
-  async list(_viewerId: string): Promise<readonly RecordEntry[]> {
-    const answer = await this.api.get<unknown>('/entries');
+  async list(_viewerId: string, query: EntryQuery = {}): Promise<readonly RecordEntry[]> {
+    const answer = await this.api.get<unknown>('/entries', {
+      query: { from: query.from, patientId: query.patientId },
+    });
     if (!Array.isArray(answer)) throw badAnswer();
     // The server sends newest first. The screens sort again themselves.
     return answer.map((item) => this.withFullLink(toRecordEntry(item)));

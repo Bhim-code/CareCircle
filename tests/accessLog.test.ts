@@ -24,6 +24,7 @@ describe('describeAction and describeRole', () => {
   it('names roles, with a safe fallback', () => {
     assert.equal(describeRole('caregiver'), 'Caregiver');
     assert.equal(describeRole('admin'), 'Administrator');
+    assert.equal(describeRole('manager'), 'Manager');
     assert.equal(describeRole('robot'), 'Staff member');
   });
 });

@@ -1,10 +1,10 @@
 import type { Person } from '../../domain/entities/Person';
 import type { EntryAuthor, RecordEntry, RecordEntryInput } from '../../domain/entities/RecordEntry';
-import type { IRecordEntryService } from '../../domain/services/IRecordEntryService';
+import type { EntryQuery, IRecordEntryService } from '../../domain/services/IRecordEntryService';
 
 /** Used when no backend address is set (and not in demo mode): there are no records to show. */
 export class EmptyRecordEntryService implements IRecordEntryService {
-  async list(_viewerId: string): Promise<readonly RecordEntry[]> {
+  async list(_viewerId: string, _query?: EntryQuery): Promise<readonly RecordEntry[]> {
     return [];
   }
 

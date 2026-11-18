@@ -25,7 +25,7 @@ from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import landscape, letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import inch
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -396,25 +396,28 @@ def mar_pdf(db: Session, ctx: Context) -> bytes:
     key_table.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 1),
                                    ("BOTTOMPADDING", (0, 0), (-1, -1), 1)]))
     note = p("Each set of initials belongs to one person in the company: when two names match, the second "
-             "person gets an extra letter. The signature list after the record shows everyone whose initials "
-             "appear on it, A to Z.", "small")
+             "person gets an extra letter. The signature list on the last page shows everyone whose initials "
+             "appear on it, numbered, A to Z.", "small")
     story += [Spacer(1, 10), Table([[[p("Key", "h2"), key_table], [p("Whose initials are these?", "h2"), note]]],
                                    colWidths=[width / 2, width / 2], style=[("VALIGN", (0, 0), (-1, -1), "TOP"),
                                                                             ("LEFTPADDING", (0, 0), (-1, -1), 0)])]
-    # The signature list: everyone whose initials appear, in three columns.
+    # The signature list, on its own page: one row per person whose initials appear, A to Z.
     given = Counter(d.by for d in past if d.by)
     signers = sorted((ctx.people[i] for i in given), key=lambda u: ctx.initials[u.id])
     if signers:
-        cells = [[p(ctx.initials[u.id], "bold"), [p(u.name, "bold"), p(f"{u.role.title()}, {given[u.id]} doses", "small")],
-                  p(signatures.signature_of(u), "sign")] for u in signers]
-        per_col = -(-len(cells) // 3)
-        cols = [cells[i * per_col:(i + 1) * per_col] for i in range(3)]
-        rows = [sum((col[r] if r < len(col) else ["", "", ""] for col in cols), []) for r in range(per_col)]
-        third = width / 3
-        sig_table = Table(rows, colWidths=[0.45 * inch, third - 1.75 * inch, 1.3 * inch] * 3, repeatRows=0)
-        sig_table.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 0.5, RULE), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                                       ("LEFTPADDING", (0, 0), (-1, -1), 3)]))
-        story += [Spacer(1, 6), p(f"Signature list: {len(signers)} people who gave or recorded doses", "h2"), sig_table]
+        rows = [["No.", "Initials", "Name", "Role", "Doses given", "Signature"]]
+        rows += [[str(n), p(ctx.initials[u.id], "bold"), p(u.name, "bold"), u.role.title(), str(given[u.id]),
+                  p(signatures.signature_of(u), "sign")] for n, u in enumerate(signers, start=1)]
+        story += [PageBreak(), p("Signature list", "h1"),
+                  p(f"{ctx.patient.name}, {ctx.period.label}: the {len(signers)} "
+                    f"{'person' if len(signers) == 1 else 'people'} who gave or recorded doses, A to Z by initials. "
+                    "Initials are unique in the company and cannot be changed by the caregiver.", "small"),
+                  Spacer(1, 10),
+                  _grid(rows, [0.5 * inch, 0.8 * inch, 2.6 * inch, 1.3 * inch, 1.1 * inch, width - 6.3 * inch], extra=[
+                      ("ALIGN", (0, 0), (0, -1), "RIGHT"), ("ALIGN", (4, 0), (4, -1), "RIGHT"),
+                      ("LEFTPADDING", (5, 0), (5, -1), 24),
+                      ("VALIGN", (0, 1), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 1), (-1, -1), 7),
+                      ("BOTTOMPADDING", (0, 1), (-1, -1), 7)])]
     _build(doc, story)
     return buffer.getvalue()
 

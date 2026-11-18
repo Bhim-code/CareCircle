@@ -304,6 +304,21 @@ export function entryFilterLabel(filter: EntryFilter): string {
   return filter === 'all' ? 'All' : KIND_LABEL[filter].replace(' record', '');
 }
 
+/** How far back the list goes. The server counts days in UTC. */
+export type EntryPeriod = 'all' | '30d' | '7d';
+export const ENTRY_PERIODS: readonly EntryPeriod[] = ['all', '30d', '7d'];
+
+export function periodLabel(period: EntryPeriod): string {
+  return period === '7d' ? 'Last 7 days' : period === '30d' ? 'Last 30 days' : 'All time';
+}
+
+/** The first day to ask the server for (YYYY-MM-DD, UTC), or undefined for all time. */
+export function periodFrom(period: EntryPeriod, now: Date): string | undefined {
+  if (period === 'all') return undefined;
+  const days = period === '7d' ? 7 : 30;
+  return new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 /** Newest first, by when it happened. Ties go to whichever was written last. */
 export function sortEntries(entries: readonly RecordEntry[]): RecordEntry[] {
   return [...entries].sort(
