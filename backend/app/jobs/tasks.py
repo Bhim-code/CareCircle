@@ -275,7 +275,7 @@ def _release_task_alert(db: Session, task_id, day, recipient_id, stage: str) -> 
 def send_task_alerts(db: Session, now: datetime | None = None) -> int:
     """A care task with a time, not marked by its deadline (time + grace): email the client's
     linked caregivers. Still not marked TASK_ESCALATE_AFTER_MINUTES later: also email the
-    company's supervisors. Each alert once. "Any time" tasks are not alerted (they show as
+    company's supervisors and put it on their admin panel bell. Each alert once. "Any time" tasks are not alerted (they show as
     missed in the panel the next day). The message names no task, only the time."""
 
     now = now or utcnow()
@@ -310,6 +310,10 @@ def send_task_alerts(db: Session, now: datetime | None = None) -> int:
                     User.role.in_(("supervisor", "manager")), User.is_active.is_(True),
                     User.organization_id == patient.organization_id))), lambda u: u.role)]
             for stage, person in recipients:
+                # Supervisors also see it on the admin panel's bell, whatever happens to the email.
+                if stage == "supervisor" and _claim_task_alert(db, task.id, day, person.id, "panel"):
+                    notifications.missed_task_for_supervisor(db, person.id, patient.id, patient.name, message)
+                    db.commit()
                 if not _claim_task_alert(db, task.id, day, person.id, stage):
                     continue
                 try:

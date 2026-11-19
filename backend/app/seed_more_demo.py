@@ -147,7 +147,9 @@ def _up_to_today(db: Session, rng: random.Random, tz: ZoneInfo, now: datetime, t
     for patient in patients:
         carers = _carers(db, patient.id)
         self_managed = patient.email == f"ana@{DOMAIN}"
-        on_shift = lambda moment: carers[(moment.date().toordinal() + moment.hour // 8) % len(carers)] if carers else None  # noqa: E731
+
+        def on_shift(moment: datetime, carers: list[User] = carers) -> User | None:
+            return carers[(moment.date().toordinal() + moment.hour // 8) % len(carers)] if carers else None
         # Doses: make sure they exist until tomorrow, then confirm the ones due.
         for med in db.scalars(select(Medicine).where(Medicine.patient_id == patient.id, Medicine.end_date.is_(None))):
             have = set(db.scalars(select(Reminder.scheduled_at).where(Reminder.medicine_id == med.id)))

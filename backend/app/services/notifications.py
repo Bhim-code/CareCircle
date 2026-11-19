@@ -72,6 +72,16 @@ def missed_dose_for_supervisor(db: Session, supervisor_id: uuid.UUID, patient_id
                         body=message, about_user_id=patient_id))
 
 
+MISSED_TASK = "task.missed"
+
+
+def missed_task_for_supervisor(db: Session, supervisor_id: uuid.UUID, patient_id: uuid.UUID,
+                               patient_name: str, message: str) -> None:
+    """A missed-care-task alert on a supervisor's bell (the jobs program; the caller commits)."""
+    db.add(Notification(user_id=supervisor_id, kind=MISSED_TASK, title=f"{patient_name}: a care task is not done",
+                        body=message, about_user_id=patient_id))
+
+
 def send_pushes(db: Session, pushes: list[tuple[uuid.UUID, str, str]]) -> None:
     """After the change is saved: push each notification to the person's phone and email it
     to their registered address. Best effort: a push or email that fails never undoes the

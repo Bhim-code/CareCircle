@@ -273,6 +273,11 @@ def test_missed_task_alerts_caregiver_then_supervisor_once(client, db, team):
     assert jobs.send_task_alerts(db, later) == 1
     assert mailer.outbox[-1]["To"] == "supervisor.sue@test.example"
     assert jobs.send_task_alerts(db, later + timedelta(minutes=5)) == 0
+    # The supervisor also sees it on the admin panel's bell, once, with no task name.
+    bell = client.get("/notifications", headers=team["sue"].auth).json()["items"]
+    task_alerts = [n for n in bell if n["kind"] == "task.missed"]
+    assert len(task_alerts) == 1 and "09:00" in task_alerts[0]["body"]
+    assert "Insulin" not in task_alerts[0]["body"] + task_alerts[0]["title"]
     message = mailer.outbox[0]
     assert "09:00" in mailer.text_of(message)
     # The task's name can be health information: it is never in the email.

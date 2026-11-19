@@ -253,18 +253,36 @@ function ring(value, size = 168, label = 'doses confirmed, last 7 days') {
     h('span', { class: 'sr-only' }, `${pct(value)} ${label}`));
 }
 
+/** Fetch an export from the API: { url, name } of a file in the browser's memory. */
+async function fetchFile(path, fallbackName) {
+  const res = await api(path, { raw: true });
+  const blob = await res.blob();
+  const match = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
+  return { url: URL.createObjectURL(blob), name: match ? match[1] : fallbackName };
+}
+
+/**
+ * "Your file is ready", with a Download button the person clicks. Browsers block a site that
+ * starts a second download on its own; a download the person clicks is never blocked.
+ */
+function fileReadyDialog({ url, name }) {
+  const dialog = h('dialog', { class: 'w-[min(28rem,calc(100%-2rem))] rounded-2xl bg-white p-0 text-ink shadow-2xl', 'aria-labelledby': 'ready-title' });
+  const close = () => { dialog.close(); dialog.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
+  const get = h('a', { href: url, download: name, class: primaryClass, onclick: () => setTimeout(close, 300) }, ic('download'), 'Download');
+  dialog.append(h('div', { class: 'space-y-4 p-6' },
+    h('div', { class: 'flex items-center gap-3' }, iconBadge('download'), h('h2', { id: 'ready-title', class: 'text-xl font-bold' }, 'Your file is ready')),
+    h('p', { class: 'break-all font-bold' }, name),
+    h('p', { class: 'text-sm text-muted' }, 'This export is recorded in the access log.'),
+    h('div', { class: 'flex justify-end gap-3' }, h('button', { type: 'button', class: buttonClass, onclick: close }, 'Close'), get)));
+  dialog.addEventListener('cancel', () => setTimeout(close, 0));
+  document.body.append(dialog);
+  dialog.showModal();
+  get.focus();
+}
+
 async function download(path, fallbackName) {
   try {
-    const res = await api(path, { raw: true });
-    const blob = await res.blob();
-    const match = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
-    const url = URL.createObjectURL(blob);
-    const a = h('a', { href: url, download: match ? match[1] : fallbackName });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast('Export downloaded. This export is recorded in the access log.');
+    fileReadyDialog(await fetchFile(path, fallbackName));
   } catch (err) {
     if (err.status !== 401) toast(err.message);
   }
@@ -363,13 +381,14 @@ function setUnread(count) {
 }
 
 const NOTICE_ICON = { 'permissions.changed': 'shield', 'record.incident': 'alert', 'dose.missed': 'pill',
-  'care.linked': 'link', 'care.unlinked': 'unlink' };
-const NOTICE_URGENT = new Set(['record.incident', 'dose.missed']);
+  'task.missed': 'plan', 'care.linked': 'link', 'care.unlinked': 'unlink' };
+const NOTICE_URGENT = new Set(['record.incident', 'dose.missed', 'task.missed']);
 
 /** Where a notification leads: the patient's records or reminders, or the person's page. */
 function noticeLink(n) {
   if (!n.aboutUserId) return null;
   if (n.kind === 'record.incident' && can('records.view')) return { href: `#/patients/${n.aboutUserId}/records`, icon: 'records', label: 'Open their records' };
+  if (n.kind === 'task.missed' && can('records.view')) return { href: `#/patients/${n.aboutUserId}/plan`, icon: 'plan', label: 'Open their care plan' };
   if (n.kind === 'dose.missed' && can('records.view')) return { href: `#/patients/${n.aboutUserId}/reminders`, icon: 'pill', label: 'Open their reminders' };
   if (can('people.view')) return { href: `#/people/${n.aboutUserId}`, icon: 'user', label: 'Open their page' };
   return null;
@@ -1604,7 +1623,7 @@ async function profilePage(root, userId) {
       h('div', {}, avatar(u, 'h-28 w-28 text-3xl'), photoControls),
       h('div', { class: 'min-w-0 flex-1' },
         h('h1', { class: 'text-3xl font-bold tracking-tight' }, u.name),
-        h('p', { class: 'mt-1 inline-flex items-center gap-2 text-muted' }, ic('mail'), u.email),
+        h('p', { class: 'mt-1 flex min-w-0 items-center gap-2 break-all text-muted' }, ic('mail'), u.email),
         h('div', { class: 'mt-3 flex flex-wrap items-center gap-4' }, roleBadge(u),
           can('people.deactivate') && !self ? accessSwitch(u) : h('span', {}, u.isActive ? 'Active' : 'Turned off'),
           u.company ? h('span', { class: 'inline-flex items-center gap-1.5 text-muted' }, ic('building'), u.company.name) : null),
@@ -2429,9 +2448,18 @@ function exportDialog(p, report = 'medication', month = thisMonth()) {
     const period = data.get('period') === 'year' ? yearInput.value : monthInput.value;
     if (!/^\d{4}(-\d{2})?$/.test(period)) { msg.textContent = 'Pick a month.'; monthInput.focus(); return; }
     save.disabled = true;
-    await download(`/admin/patients/${p.id}/exports/${data.get('report')}${query({ period, format: data.get('format') })}`,
-      `${data.get('report')}-${period}.${data.get('format')}`);
-    close();
+    save.replaceChildren(ic('download'), 'Preparing…');
+    try {
+      const file = await fetchFile(`/admin/patients/${p.id}/exports/${data.get('report')}${query({ period, format: data.get('format') })}`,
+        `${data.get('report')}-${period}.${data.get('format')}`);
+      close();
+      fileReadyDialog(file);
+    } catch (err) {
+      if (err.status === 401) return;
+      msg.textContent = err.message;
+      save.disabled = false;
+      save.replaceChildren(ic('download'), 'Download');
+    }
   } },
   h('div', { class: 'flex items-start justify-between gap-4' },
     h('div', { class: 'flex items-center gap-3' }, iconBadge('download'), h('h2', { id: 'export-title', class: 'text-xl font-bold' }, `Export ${p.name}'s records`)),
