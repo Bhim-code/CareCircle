@@ -125,7 +125,7 @@ def test_png_stays_png(client, people):
     (pdf_bytes(b"4 0 obj << /Type /EmbeddedFile >> endobj\n"), "carrier.pdf", 415),
     (b"%PDF-1.4\n1 0 obj << >> endobj\n", "cut.pdf", 415),                 # truncated, no %%EOF
     (b"%PDF-1.4\n" + b"0" * (10 * 1024 * 1024) + b"\n%%EOF", "huge.pdf", 413),
-])
+], ids=lambda v: "data" if isinstance(v, bytes) else str(v))  # never the bytes: Windows limits a test's name
 def test_unsafe_or_wrong_files_are_refused(client, people, data, name, status):
     response = upload(client, people[0], data, name=name, ctype="application/pdf")
     assert response.status_code == status
