@@ -21,7 +21,7 @@ import type { ApprovedUser } from '../src/domain/entities/AuthUser';
 import { ENTRY_KINDS, type EntryAuthor } from '../src/domain/entities/RecordEntry';
 import { DEMO_CAREGIVER_ID, DEMO_PATIENT_ID } from '../src/infrastructure/demo/demoIds';
 import { DemoRecordEntryService } from '../src/infrastructure/demo/DemoRecordEntryService';
-import { EmptyRecordEntryService } from '../src/infrastructure/supabase/EmptyRecordEntryService';
+import { EmptyRecordEntryService } from '../src/infrastructure/empty/EmptyRecordEntryService';
 
 const NOW = new Date(2026, 9, 15, 14, 30); // Oct 15 2026, 2:30 PM local
 

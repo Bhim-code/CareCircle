@@ -19,7 +19,7 @@ import { ApiError } from '../src/infrastructure/http/ApiError';
 import { HttpNotificationService, toNotification, toNotificationList } from '../src/infrastructure/http/HttpNotificationService';
 import { TokenStore } from '../src/infrastructure/http/TokenStore';
 import { MemorySessionStorage } from '../src/infrastructure/storage/MemorySessionStorage';
-import { EmptyNotificationService } from '../src/infrastructure/supabase/EmptyNotificationService';
+import { EmptyNotificationService } from '../src/infrastructure/empty/EmptyNotificationService';
 
 const NOW = new Date(2026, 10, 15, 12, 0);
 const note = (id: string, hoursAgo: number, read = false, kind = 'permissions.changed'): AppNotification => ({

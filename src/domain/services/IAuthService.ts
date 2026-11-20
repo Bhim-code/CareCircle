@@ -30,7 +30,7 @@ export type Unsubscribe = () => void;
 
 /**
  * Everything the app needs from an authentication backend.
- * Implementations: SupabaseAuthService (real) and DemoAuthService (offline).
+ * Implementations: HttpAuthService (the CareCircle backend) and DemoAuthService (offline).
  * Every method rejects with AuthError.
  */
 export interface IAuthService {

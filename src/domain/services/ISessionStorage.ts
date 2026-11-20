@@ -1,6 +1,6 @@
 /**
  * Where the login session is kept between app launches.
- * The shape matches what Supabase expects, but nothing here is Supabase-specific.
+ * A small key-value store for the signed-in session (the tokens).
  */
 export interface ISessionStorage {
   getItem(key: string): Promise<string | null>;

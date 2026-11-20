@@ -4,7 +4,7 @@ import { describeDosesError, dosesFor, patientsOf, sortDoses } from '../src/appl
 import { reminderStatus, summarizeToday } from '../src/application/reminders';
 import type { PatientDose } from '../src/domain/entities/PatientDose';
 import { DemoCaregiverDoseService } from '../src/infrastructure/demo/DemoCaregiverDoseService';
-import { EmptyCaregiverDoseService } from '../src/infrastructure/supabase/EmptyCaregiverDoseService';
+import { EmptyCaregiverDoseService } from '../src/infrastructure/empty/EmptyCaregiverDoseService';
 import { ApiClient } from '../src/infrastructure/http/ApiClient';
 import { ApiError } from '../src/infrastructure/http/ApiError';
 import { HttpCaregiverDoseService, toPatientDose } from '../src/infrastructure/http/HttpCaregiverDoseService';

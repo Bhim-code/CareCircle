@@ -67,7 +67,7 @@ export function deviceTimeZone(): string | undefined {
 
 /**
  * Sign-in, sign-up, sign-out and password reset against the CareCircle backend.
- * A drop-in replacement for SupabaseAuthService and DemoAuthService: every method
+ * Interchangeable with DemoAuthService: every method
  * rejects with AuthError, so no screen needs to change.
  */
 export class HttpAuthService implements IAuthService {

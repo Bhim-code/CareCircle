@@ -14,7 +14,7 @@ import { HEALTH_RECORD_CATEGORIES, type HealthRecord } from '../src/domain/entit
 import { DemoAuthService } from '../src/infrastructure/demo/DemoAuthService';
 import { DEMO_PATIENT_ID } from '../src/infrastructure/demo/demoIds';
 import { DEMO_RECORDS, DemoHealthRecordService } from '../src/infrastructure/demo/DemoHealthRecordService';
-import { EmptyHealthRecordService } from '../src/infrastructure/supabase/EmptyHealthRecordService';
+import { EmptyHealthRecordService } from '../src/infrastructure/empty/EmptyHealthRecordService';
 
 const record = (id: string, category: HealthRecord['category'], recordedOn: string | null, title = id): HealthRecord => ({
   id,

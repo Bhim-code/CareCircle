@@ -1,4 +1,4 @@
-import { env, isApiConfigured, isSupabaseConfigured } from './config/env';
+import { env, isApiConfigured } from './config/env';
 import { Platform } from 'react-native';
 import type { IBrandingService } from './domain/services/IBrandingService';
 import type { IBrandingStore } from './domain/services/IBrandingStore';
@@ -19,7 +19,7 @@ import type { ICaregiverDoseService } from './domain/services/ICaregiverDoseServ
 import type { ISignatureService } from './domain/services/ISignatureService';
 import type { IShiftNoteService } from './domain/services/IShiftNoteService';
 import { DemoShiftNoteService } from './infrastructure/demo/DemoShiftNoteService';
-import { EmptyShiftNoteService } from './infrastructure/supabase/EmptyShiftNoteService';
+import { EmptyShiftNoteService } from './infrastructure/empty/EmptyShiftNoteService';
 import { HttpShiftNoteService } from './infrastructure/http/HttpShiftNoteService';
 import type { IPushEvents } from './domain/services/IPushEvents';
 import type { IPreferencesSync } from './domain/services/IPreferencesSync';
@@ -39,18 +39,18 @@ import { ExpoFilePicker } from './infrastructure/device/ExpoFilePicker';
 import { NotifyKitAlarmScheduler } from './infrastructure/notifications/NotifyKitAlarmScheduler';
 import { NoopAlarmScheduler } from './infrastructure/notifications/NoopAlarmScheduler';
 import { DemoAccessLogService } from './infrastructure/demo/DemoAccessLogService';
-import { EmptyAccessLogService } from './infrastructure/supabase/EmptyAccessLogService';
+import { EmptyAccessLogService } from './infrastructure/empty/EmptyAccessLogService';
 import { HttpAccessLogService } from './infrastructure/http/HttpAccessLogService';
 import { HttpNotificationService } from './infrastructure/http/HttpNotificationService';
 import { HttpLiveUpdates } from './infrastructure/http/HttpLiveUpdates';
 import { EmptyLiveUpdates } from './infrastructure/http/EmptyLiveUpdates';
 import { DemoNotificationService } from './infrastructure/demo/DemoNotificationService';
-import { EmptyNotificationService } from './infrastructure/supabase/EmptyNotificationService';
+import { EmptyNotificationService } from './infrastructure/empty/EmptyNotificationService';
 import { DemoCaregiverDoseService } from './infrastructure/demo/DemoCaregiverDoseService';
 import { DemoSignatureService } from './infrastructure/demo/DemoSignatureService';
-import { EmptySignatureService } from './infrastructure/supabase/EmptySignatureService';
+import { EmptySignatureService } from './infrastructure/empty/EmptySignatureService';
 import { HttpSignatureService } from './infrastructure/http/HttpSignatureService';
-import { EmptyCaregiverDoseService } from './infrastructure/supabase/EmptyCaregiverDoseService';
+import { EmptyCaregiverDoseService } from './infrastructure/empty/EmptyCaregiverDoseService';
 import { HttpCaregiverDoseService } from './infrastructure/http/HttpCaregiverDoseService';
 import { ExpoPushEvents } from './infrastructure/notifications/ExpoPushEvents';
 import { ExpoPushTokenSource } from './infrastructure/notifications/ExpoPushTokenSource';
@@ -74,14 +74,12 @@ import { HttpMedicineService } from './infrastructure/http/HttpMedicineService';
 import { HttpReminderService } from './infrastructure/http/HttpReminderService';
 import { TokenStore } from './infrastructure/http/TokenStore';
 import { AsyncSessionStorage } from './infrastructure/storage/AsyncSessionStorage';
-import { EmptyCareLinkService } from './infrastructure/supabase/EmptyCareLinkService';
-import { EmptyCareTaskService } from './infrastructure/supabase/EmptyCareTaskService';
-import { EmptyMedicineService } from './infrastructure/supabase/EmptyMedicineService';
-import { EmptyRecordEntryService } from './infrastructure/supabase/EmptyRecordEntryService';
-import { EmptyReminderService } from './infrastructure/supabase/EmptyReminderService';
-import { createSupabaseClient } from './infrastructure/supabase/createSupabaseClient';
-import { EmptyHealthRecordService } from './infrastructure/supabase/EmptyHealthRecordService';
-import { SupabaseAuthService } from './infrastructure/supabase/SupabaseAuthService';
+import { EmptyCareLinkService } from './infrastructure/empty/EmptyCareLinkService';
+import { EmptyCareTaskService } from './infrastructure/empty/EmptyCareTaskService';
+import { EmptyMedicineService } from './infrastructure/empty/EmptyMedicineService';
+import { EmptyRecordEntryService } from './infrastructure/empty/EmptyRecordEntryService';
+import { EmptyReminderService } from './infrastructure/empty/EmptyReminderService';
+import { EmptyHealthRecordService } from './infrastructure/empty/EmptyHealthRecordService';
 
 export interface Container {
   readonly authService: IAuthService;
@@ -96,7 +94,7 @@ export interface Container {
 
 /** True when the in-memory demo backend should be used. Never true in a release build. */
 function shouldUseDemo(): boolean {
-  return __DEV__ && (env.demoMode || (!isApiConfigured && !isSupabaseConfigured));
+  return __DEV__ && (env.demoMode || !isApiConfigured);
 }
 
 /**
@@ -113,20 +111,10 @@ export function createContainer(): Container {
   if (useDemo) {
     authService = new DemoAuthService();
   } else if (isApiConfigured) {
-    // The CareCircle backend (backend/). It wins over the older Supabase setup when both are set.
+    // The CareCircle backend (backend/).
     authService = new HttpAuthService(createApiClient());
   } else {
-    if (!isSupabaseConfigured) {
-      throw new Error(
-        'Missing EXPO_PUBLIC_API_URL (the CareCircle backend). See .env.example.',
-      );
-    }
-    const client = createSupabaseClient(
-      env.supabaseUrl,
-      env.supabaseAnonKey,
-      new AsyncSessionStorage(),
-    );
-    authService = new SupabaseAuthService(client);
+    throw new Error('Missing EXPO_PUBLIC_API_URL (the CareCircle backend). See .env.example.');
   }
 
   // Dev mode wraps whichever service was chosen. Release builds skip it entirely.

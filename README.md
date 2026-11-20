@@ -4,7 +4,7 @@ Medication reminders for patients, with alerts to the family and caregivers who 
 This is the foundation: sign up, sign in, password-reset request, role-aware dashboard.
 Reminders, caregiver links and escalation come next.
 
-Expo SDK 57 · React Native · TypeScript · Expo Router · Supabase (optional)
+Expo SDK 57 · React Native · TypeScript · Expo Router, with the CareCircle backend (FastAPI, in `backend/`)
 
 ## Run it
 
@@ -25,15 +25,13 @@ The sign-in screen also has a "Dev mode: skip sign-in" button.
 Both are built by `DevModeAuthService`, a decorator around whichever auth service is in use,
 and are created only when `__DEV__` is true, so release builds contain no dev mode.
 
-## Connect Supabase
+## Connect the backend
 
-1. Create a project at supabase.com.
-2. SQL Editor: run `supabase/schema.sql`.
-3. Authentication > Providers > Email: set minimum password length to 8.
-   For quick testing, turn off "Confirm email".
-4. Copy `.env.example` to `.env` and fill in the Project URL and anon key
-   (Project Settings > API). Never use the `service_role` key in the app.
-5. Restart: `npx expo start -c`.
+1. Start the CareCircle backend (see `backend/README.md`).
+2. Copy `.env.example` to `.env` and set `EXPO_PUBLIC_API_URL` to its address. A phone cannot
+   use `localhost`: use your PC's address on the same Wi-Fi (such as `http://192.168.1.20:8000`)
+   or the hosted API's HTTPS address.
+3. Restart: `npx expo start -c`.
 
 ## Structure
 
@@ -44,17 +42,19 @@ src/
   application/     Logic that uses only the domain.
                    RolePolicy -> PatientPolicy / CaregiverPolicy, validators, messages
   infrastructure/  Adapters to the outside world.
-                   SupabaseAuthService, DemoAuthService, DevModeAuthService (decorator),
-                   AsyncSessionStorage
+                   http/ (the CareCircle backend), demo/ (in-memory, development only),
+                   empty/ (nothing to show when no backend is set), DevModeAuthService
+                   (decorator), AsyncSessionStorage
   presentation/    React: theme, components, AuthProvider, hooks
   app/             Expo Router screens (routes only)
   container.ts     The one place that picks concrete classes
 tests/             node:test unit tests
-supabase/          Database schema
+backend/           The CareCircle API (FastAPI, PostgreSQL)
+admin/             The admin panel for supervisors and managers
 ```
 
-Screens depend on `IAuthService`, never on Supabase. To change backend (for example to Laravel),
-write one new class that implements the interface and change one line in `container.ts`.
+Screens depend on interfaces such as `IAuthService`, never on a particular backend. To change
+backend, write one new class that implements the interface and change one line in `container.ts`.
 
 ## Checks
 

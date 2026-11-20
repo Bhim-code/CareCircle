@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { DemoCareTaskService } from '../src/infrastructure/demo/DemoCareTaskService';
 import { DEMO_CAREGIVER_ID, DEMO_PATIENT_ID } from '../src/infrastructure/demo/demoIds';
-import { EmptyCareTaskService } from '../src/infrastructure/supabase/EmptyCareTaskService';
+import { EmptyCareTaskService } from '../src/infrastructure/empty/EmptyCareTaskService';
 
 // A fixed clock: 6 Nov 2026, 1:00 PM local time.
 const clock = (hour = 13, minute = 0) => () => new Date(2026, 10, 6, hour, minute, 0);
