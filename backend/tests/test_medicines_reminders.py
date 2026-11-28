@@ -190,6 +190,45 @@ def test_stop_medicine_keeps_history_and_ends_future_doses(client, db, pair):
     assert medicine["stoppedAt"]
 
 
+def test_stopping_removes_a_dose_that_is_due_now_but_keeps_answered_and_missed_ones(client, db, pair):
+    # Added and stopped in the same minute: the dose whose time has just come must not stay
+    # on the phone as "due now".
+    ana, sam = pair
+    now = datetime.now(UTC)
+    due = _add_reminder(db, ana.id, now - timedelta(minutes=1))
+    medicine_id = db.scalar(select(Reminder.medicine_id).where(Reminder.id == uuid.UUID(due)))
+    taken = Reminder(patient_id=uuid.UUID(ana.id), medicine_id=medicine_id,
+                     scheduled_at=now - timedelta(minutes=2), acknowledged_at=now)
+    skipped = Reminder(patient_id=uuid.UUID(ana.id), medicine_id=medicine_id,
+                       scheduled_at=now - timedelta(minutes=3), skipped_at=now)
+    missed = Reminder(patient_id=uuid.UUID(ana.id), medicine_id=medicine_id,
+                      scheduled_at=now - timedelta(hours=6))
+    db.add_all([taken, skipped, missed])
+    db.commit()
+    kept = {str(taken.id), str(skipped.id), str(missed.id)}
+
+    assert client.delete(f"/medicines/{medicine_id}", headers=sam.auth).status_code == 204
+
+    remaining = {str(r) for r in db.scalars(select(Reminder.id).where(Reminder.medicine_id == medicine_id))}
+    assert remaining == kept
+    assert due not in remaining
+
+
+def test_a_stopped_medicines_due_dose_is_not_listed_as_due(client, db, pair):
+    ana, sam = pair
+    now = datetime.now(UTC)
+    due = _add_reminder(db, ana.id, now - timedelta(minutes=1), name="D cold")
+    medicine_id = db.scalar(select(Reminder.medicine_id).where(Reminder.id == uuid.UUID(due)))
+    day = now.date().isoformat()
+    before = client.get(f"/reminders?day={day}&timezone=UTC", headers=ana.auth).json()
+    assert [r["status"] for r in before if r["id"] == due] == ["due"]
+
+    assert client.delete(f"/medicines/{medicine_id}", headers=sam.auth).status_code == 204
+
+    after = client.get(f"/reminders?day={day}&timezone=UTC", headers=ana.auth).json()
+    assert due not in [r["id"] for r in after]
+
+
 def test_stopping_on_the_first_day_keeps_a_confirmed_dose(client, db, pair):
     # Every hour of the day, so some doses are past and some are still to come.
     ana, sam = pair

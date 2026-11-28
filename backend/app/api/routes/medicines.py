@@ -31,7 +31,7 @@ from app.schemas.medicines import (
 from app.services import access
 from app.services.permissions import has_permission
 from app.services.reminders import generate_for_patient, local_day_bounds, local_today
-from app.services.stats import missed_after_for, reminder_status
+from app.services.stats import missed_after, missed_after_for, reminder_status
 
 router = APIRouter(tags=["medicines and reminders"])
 admin_router = APIRouter(prefix="/admin", tags=["admin: medicines"])
@@ -72,14 +72,17 @@ def medicine_add(db: Session, actor: User, patient: User, body: MedicineIn) -> M
 
 
 def medicine_stop(db: Session, actor: User, medicine: Medicine) -> None:
-    """Stop from now on. Past and confirmed doses stay as history; future open ones are
-    removed. Stopping twice is harmless."""
+    """Stop from now on. Taken, skipped and missed doses stay as history. Open doses that
+    are still to come, or due right now (inside the company's missed-dose window), are
+    removed: they no longer need to be taken, and a due one would otherwise stay on the
+    phone as the next reminder until the window ends. Stopping twice is harmless."""
     now = utcnow()
     if medicine.stopped_at is None:
         medicine.stopped_at = now
         access.log_access(db, actor, medicine.patient_id, "medicine.stop")
+    window = missed_after_for(db, [medicine.patient_id]).get(medicine.patient_id, missed_after())
     db.execute(delete(Reminder).where(Reminder.medicine_id == medicine.id,
-                                      Reminder.scheduled_at > now,
+                                      Reminder.scheduled_at > now - window,
                                       Reminder.acknowledged_at.is_(None),
                                       Reminder.skipped_at.is_(None)))
 
