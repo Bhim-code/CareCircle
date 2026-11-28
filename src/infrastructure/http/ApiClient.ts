@@ -23,6 +23,11 @@ export interface ApiClientOptions {
   readonly tokens: TokenStore;
   /** Defaults to the global fetch. Tests pass a fake. */
   readonly fetch?: typeof fetch;
+  /**
+   * Sends FormData uploads (photos and documents). Defaults to `fetch`. On the phone the app
+   * passes xhrFetch, because Expo's fetch cannot send a file from its address on the phone.
+   */
+  readonly upload?: typeof fetch;
   /** Default time limit for one call. */
   readonly timeoutMs?: number;
   /** Called when the sign-in can no longer be renewed. More listeners can join with onSessionExpired(). */
@@ -95,6 +100,7 @@ export class ApiClient {
   private readonly baseUrl: string;
   private readonly tokens: TokenStore;
   private readonly fetchFn: typeof fetch;
+  private readonly uploadFn: typeof fetch;
   private readonly timeoutMs: number;
   private readonly expiredListeners = new Set<() => void>();
   private readonly deniedListeners = new Set<() => void>();
@@ -104,6 +110,7 @@ export class ApiClient {
     this.baseUrl = options.baseUrl.trim().replace(/\/+$/, '');
     this.tokens = options.tokens;
     this.fetchFn = options.fetch ?? ((input, init) => fetch(input, init));
+    this.uploadFn = options.upload ?? this.fetchFn;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     if (options.onSessionExpired) this.expiredListeners.add(options.onSessionExpired);
   }
@@ -309,7 +316,8 @@ export class ApiClient {
     try {
       let response: Response;
       try {
-        response = await this.fetchFn(this.buildUrl(path, options.query), {
+        const send = isFormData(body) ? this.uploadFn : this.fetchFn;
+        response = await send(this.buildUrl(path, options.query), {
           method,
           headers,
           body,
