@@ -1,0 +1,11 @@
+.venv
+.env
+.env.*
+!.env.example
+.pytest_cache
+.coverage
+__pycache__
+**/__pycache__
+storage
+tests
+*.pyc

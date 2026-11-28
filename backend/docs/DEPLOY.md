@@ -1,5 +1,9 @@
 # Demo day and deployment
 
+> **Quickest route:** `deploy/AZURE.md` runs everything (database, API, jobs, admin panel and
+> HTTPS) on one Azure Linux machine with Docker, step by step. The rest of this page covers
+> other hosts.
+
 ## Demo-day checklist (on a laptop, about 5 minutes)
 
 Do this the day before as well, so any surprise shows up early.

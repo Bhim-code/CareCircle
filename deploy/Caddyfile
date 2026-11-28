@@ -1,0 +1,26 @@
+# One address for everything. Caddy gets and renews the HTTPS certificate by itself.
+#   https://<site>/        the admin panel
+#   https://<site>/api/... the API (the /api is taken off before it reaches the API)
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	handle_path /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		root * /srv/admin
+		# The admin panel's own pages are never cached for long, so updates show at once.
+		header /index.html Cache-Control "no-cache"
+		header /config.js Cache-Control "no-cache"
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}

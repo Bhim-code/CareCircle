@@ -1,0 +1,74 @@
+# CareCircle on one server: the database, the API, the background jobs, and Caddy
+# (HTTPS, the admin panel, and /api for the API). See AZURE.md.
+#
+#   docker compose up -d --build        start or update
+#   docker compose logs -f api          watch the API
+#   docker compose down                 stop (the data stays in the volumes)
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: carecircle
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: carecircle
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U carecircle"]
+      interval: 5s
+      retries: 20
+
+  api:
+    build: ../backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://carecircle:${POSTGRES_PASSWORD}@db:5432/carecircle
+      PHOTO_DIR: /data/photos
+      STORAGE_DIR: /data/files
+    # Bring the database up to date, then start the API.
+    command: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips '*'"
+    volumes:
+      - files:/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+  jobs:
+    build: ../backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://carecircle:${POSTGRES_PASSWORD}@db:5432/carecircle
+      PHOTO_DIR: /data/photos
+      STORAGE_DIR: /data/files
+    command: python -m app.jobs
+    volumes:
+      - files:/data
+    depends_on:
+      api:
+        condition: service_started
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set SITE_ADDRESS in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../admin:/srv/admin:ro
+      - ./admin-config.js:/srv/admin/config.js:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  files:
+  caddy_data:
+  caddy_config:
