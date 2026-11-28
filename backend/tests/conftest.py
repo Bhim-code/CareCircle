@@ -29,6 +29,19 @@ from app.main import create_app  # noqa: E402
 BACKEND = Path(__file__).resolve().parent.parent
 
 
+@pytest.fixture(autouse=True)
+def _no_real_messages() -> Iterator[None]:
+    """Never send real emails or pushes from the tests, whatever the developer's .env says
+    (an empty SMTP_HOST in the environment would not do: blank values mean "use .env").
+    Emails stay in mailer.outbox and pushes are only logged."""
+    from app.core.config import get_settings
+    settings = get_settings()
+    saved = settings.smtp_host, settings.push_provider
+    settings.smtp_host, settings.push_provider = "", "log"
+    yield
+    settings.smtp_host, settings.push_provider = saved
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _migrated_database() -> None:
     """Build the test database from the migrations, exactly as production would be."""

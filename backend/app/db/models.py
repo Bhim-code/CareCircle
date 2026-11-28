@@ -668,7 +668,7 @@ class TaskAlert(Base):
     __tablename__ = "task_alerts"
     __table_args__ = (
         UniqueConstraint("task_id", "day", "recipient_id", "stage", name="task_alerts_once"),
-        CheckConstraint("stage IN ('caregiver', 'supervisor')", name="task_alerts_stage_valid"),
+        CheckConstraint("stage IN ('caregiver', 'supervisor', 'panel')", name="task_alerts_stage_valid"),
     )
 
     id: Mapped[uuid.UUID] = _id()

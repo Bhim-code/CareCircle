@@ -89,7 +89,8 @@ Staff accounts are never made by sign-up: with `app.cli`, or in the admin panel.
 A **family group** is a company made by a family member at sign-up (`organizations.kind =
 "family"`), with the signer as its manager. Family names may repeat; company names may not.
 Escalated missed-dose and care-task alerts go to a company's supervisors, or to its managers
-when it has no supervisor (as in a family group).
+when it has no supervisor (as in a family group). Both also appear on their bell in the admin
+panel (`dose.missed`, `task.missed`; the task alert names no task, only the time).
 
 **Roles and permissions.** People who sign up wait with role "pending" until a
 supervisor gives them a role in the admin panel (People page). Supervisors can create,

@@ -12,7 +12,7 @@ import {
 import type { Reminder } from '../src/domain/entities/Reminder';
 import { DEMO_PATIENT_ID } from '../src/infrastructure/demo/demoIds';
 import { DemoReminderService } from '../src/infrastructure/demo/DemoReminderService';
-import { EmptyReminderService } from '../src/infrastructure/supabase/EmptyReminderService';
+import { EmptyReminderService } from '../src/infrastructure/empty/EmptyReminderService';
 
 // Monday 12 October 2026. Dates are built in local time, like the app does.
 const at = (hour: number, minute = 0) => new Date(2026, 9, 12, hour, minute);

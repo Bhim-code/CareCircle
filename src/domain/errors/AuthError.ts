@@ -14,8 +14,8 @@ export type AuthErrorCode =
 
 /**
  * The only error type auth services throw. Screens never see a
- * provider-specific error, so swapping Supabase for another backend
- * does not change any UI code.
+ * provider-specific error, so changing the backend does not change
+ * any UI code.
  */
 export class AuthError extends Error {
   readonly code: AuthErrorCode;

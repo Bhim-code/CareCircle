@@ -31,7 +31,7 @@ type Listener = (user: AuthUser | null) => void;
 
 /**
  * An in-memory IAuthService for running the app with no server. It is a
- * drop-in replacement for SupabaseAuthService, so every screen behaves the
+ * drop-in replacement for HttpAuthService, so every screen behaves the
  * same either way. Accounts are lost when the app reloads.
  */
 export class DemoAuthService implements IAuthService {
