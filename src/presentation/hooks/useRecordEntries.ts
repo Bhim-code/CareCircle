@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { describeEntryError, periodFrom, type EntryPeriod } from '../../application/recordEntries';
 import type { Person } from '../../domain/entities/Person';
 import type { EntryAuthor, RecordEntry, RecordEntryInput } from '../../domain/entities/RecordEntry';
@@ -14,6 +14,8 @@ export function useRecordEntries(service: IRecordEntryService, viewerId: string,
   const [status, setStatus] = useState<EntriesStatus>('loading');
   const [entries, setEntries] = useState<readonly RecordEntry[]>([]);
   const [attempt, setAttempt] = useState(0);
+  // True while a reload asked for by the live line runs: what is on screen stays until it is done.
+  const quiet = useRef(false);
   // What the list is narrowed to. The server does the narrowing, so a long history stays quick.
   const [period, setPeriod] = useState<EntryPeriod>('all');
   const [patientId, setPatientId] = useState<string | null>(null);
@@ -21,7 +23,9 @@ export function useRecordEntries(service: IRecordEntryService, viewerId: string,
   useEffect(() => {
     if (!enabled) return;
     let active = true;
-    setStatus('loading');
+    const isQuiet = quiet.current;
+    quiet.current = false;
+    if (!isQuiet) setStatus('loading');
     service
       .list(viewerId, { from: periodFrom(period, new Date()), ...(patientId ? { patientId } : {}) })
       .then((loaded) => {
@@ -30,7 +34,7 @@ export function useRecordEntries(service: IRecordEntryService, viewerId: string,
         setStatus('ready');
       })
       .catch(() => {
-        if (!active) return;
+        if (!active || isQuiet) return;
         setEntries([]);
         setStatus('error');
       });
@@ -40,6 +44,10 @@ export function useRecordEntries(service: IRecordEntryService, viewerId: string,
   }, [service, viewerId, enabled, attempt, period, patientId]);
 
   const retry = useCallback(() => setAttempt((count) => count + 1), []);
+  const refresh = useCallback(() => {
+    quiet.current = true;
+    setAttempt((count) => count + 1);
+  }, []);
 
   /** Saves a new entry. On failure the result carries a sentence for the person. */
   const add = useCallback(
@@ -77,5 +85,5 @@ export function useRecordEntries(service: IRecordEntryService, viewerId: string,
     }
   }, [service, viewerId]);
 
-  return { status, entries, retry, add, update, clients, period, setPeriod, patientId, setPatientId };
+  return { status, entries, retry, refresh, add, update, clients, period, setPeriod, patientId, setPatientId };
 }

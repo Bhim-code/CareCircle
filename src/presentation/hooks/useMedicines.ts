@@ -65,6 +65,30 @@ export function useMedicines(service: IMedicineService, userId: string, enabled 
 
   const retry = useCallback(() => setAttempt((count) => count + 1), []);
 
+  // A quiet reload, for when the server says a medicine or dose changed (the live line). The list
+  // stays on screen while it loads. Afterwards changeCount goes up, so today's doses and the
+  // coming week's alarms are loaded and set again too.
+  const [reloads, setReloads] = useState(0);
+  useEffect(() => {
+    if (!enabled || reloads === 0) return;
+    let active = true;
+    service
+      .list(userId)
+      .then((loaded) => {
+        if (!active) return;
+        setMedicines(loaded);
+        setStatus('ready');
+        setChangeCount((count) => count + 1);
+      })
+      .catch(() => {
+        // Keep what is on screen; the next change or the next opening of the app loads it again.
+      });
+    return () => {
+      active = false;
+    };
+  }, [service, userId, enabled, reloads]);
+  const refresh = useCallback(() => setReloads((count) => count + 1), []);
+
   const add = useCallback(
     async (input: MedicineInput): Promise<SaveResult> => {
       try {
@@ -110,5 +134,5 @@ export function useMedicines(service: IMedicineService, userId: string, enabled 
     [service, userId],
   );
 
-  return { status, medicines, people, retry, add, changeDosage, stop, changeCount };
+  return { status, medicines, people, retry, refresh, add, changeDosage, stop, changeCount };
 }
