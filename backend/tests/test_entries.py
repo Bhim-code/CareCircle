@@ -226,7 +226,7 @@ def test_photo_links_expire_and_cannot_be_forged(client, people, monkeypatch):
     (b"<script>alert(1)</script>", 415),         # pretending to be an image
     (b"", 415),
     (b"\xff\xd8\xff" + b"\x00" * (5 * 1024 * 1024), 413),  # over 5 MB
-])
+], ids=lambda v: "data" if isinstance(v, bytes) else str(v))  # never the bytes: Windows limits a test's name
 def test_photo_type_and_size_checked_on_server(client, people, data, status):
     sam = people[2]
     assert _upload(client, sam, data, "evil.png", "image/png").status_code == status
