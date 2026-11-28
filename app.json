@@ -44,7 +44,8 @@
       [
         "expo-notifications",
         {
-          "color": "#1F5F7A"
+          "color": "#1F5F7A",
+          "sounds": ["./assets/sounds/dose_alarm.wav"]
         }
       ],
       [

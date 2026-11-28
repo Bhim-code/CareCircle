@@ -24,6 +24,7 @@ import {
   SNOOZE_PREFIX,
   type PlannedRing,
 } from '../../application/alarmPlan';
+import { ALARM_SOUND, channelId, isOldAlarmChannel } from '../../application/alarmChannels';
 import type {
   AlarmLook,
   AlarmPermission,
@@ -32,11 +33,6 @@ import type {
 
 /** Needed so the library does not warn when an alarm is pressed while the app is closed. */
 notifee.onBackgroundEvent(async () => undefined);
-
-/** Android fixes sound and vibration when a channel is made, so each combination gets its own. */
-function channelId(look: AlarmLook): string {
-  return `dose-alarm2-${look.sound ? 'sound' : 'quiet'}-${look.vibration ? 'vibrate' : 'still'}`;
-}
 
 function lookKey(look: AlarmLook): string {
   return `${look.sound ? 's' : 'q'}${look.vibration ? 'v' : 'n'}`;
@@ -68,9 +64,11 @@ function toEvent(kind: AlarmEventKind, notification: Notification | undefined): 
 
 /**
  * Alarms made with react-native-notify-kit. Each dose has one exact alarm-clock
- * trigger. On Android it is an ongoing alarm notification that asks to open over
- * the lock screen; the alarm screen then plays the looping sound itself, so
- * opening the notification panel cannot silence it. On iPhone it is a normal
+ * trigger. On Android it is an ongoing alarm notification that rings in a loop on
+ * the alarm stream, so it is heard even when the app is closed and the phone is on
+ * silent, and it asks to open over the lock screen. With the app open, the alarm
+ * screen also plays the sound itself, so opening the notification panel cannot
+ * silence it. On iPhone it is a normal
  * time-sensitive notification, because iOS does not allow a ringing alarm.
  */
 export class NotifyKitAlarmScheduler implements IAlarmScheduler {
@@ -81,6 +79,11 @@ export class NotifyKitAlarmScheduler implements IAlarmScheduler {
     this.prepared = true;
 
     if (Platform.OS === 'android') {
+      // Remove the older channels, so the phone's settings show only the ones in use.
+      const existing = await notifee.getChannels().catch(() => []);
+      for (const channel of existing) {
+        if (isOldAlarmChannel(channel.id)) await notifee.deleteChannel(channel.id).catch(() => undefined);
+      }
       for (const sound of [true, false]) {
         for (const vibration of [true, false]) {
           const look = { sound, vibration };
@@ -89,7 +92,8 @@ export class NotifyKitAlarmScheduler implements IAlarmScheduler {
             name: 'Medicine alarms',
             description: 'Rings when it is time to take a medicine.',
             importance: AndroidImportance.HIGH,
-            sound: sound ? 'default' : undefined,
+            // Rings on the alarm stream: at alarm volume, and in silent or Do Not Disturb mode.
+            sound: sound ? ALARM_SOUND : undefined,
             vibration,
             vibrationPattern: vibration ? [300, 700, 300, 700, 300, 700] : undefined,
             visibility: AndroidVisibility.PUBLIC,
