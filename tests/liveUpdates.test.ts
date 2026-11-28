@@ -9,6 +9,7 @@ import {
   touchesAccount,
   touchesNotifications,
 } from '../src/application/liveUpdates';
+import { liveReloads } from '../src/application/liveUpdates';
 import { HttpLiveUpdates, type LiveSocket } from '../src/infrastructure/http/HttpLiveUpdates';
 import { ApiError } from '../src/infrastructure/http/ApiError';
 
@@ -213,5 +214,38 @@ describe('HttpLiveUpdates', () => {
     stop();
     await tick();
     assert.equal(sockets.length, 0);
+  });
+});
+
+describe('what a live change loads again', () => {
+  it('reloads medicines, doses and alarms on "doses"', () => {
+    assert.deepEqual(liveReloads(['doses']), {
+      notifications: false,
+      account: false,
+      doses: true,
+      tasks: false,
+      records: false,
+    });
+  });
+
+  it('reloads the care plan on "tasks" and records on "records"', () => {
+    const reload = liveReloads(['tasks', 'records']);
+    assert.equal(reload.tasks, true);
+    assert.equal(reload.records, true);
+    assert.equal(reload.doses, false);
+  });
+
+  it('keeps the bell and the account reloads as before', () => {
+    const reload = liveReloads(['notification', 'roles']);
+    assert.equal(reload.notifications, true);
+    assert.equal(reload.account, true);
+    assert.equal(liveReloads(['company']).account, true);
+  });
+
+  it('ignores topics the phone has no list for, and empty messages', () => {
+    for (const topics of [['people'], [], ['something-new']]) {
+      const reload = liveReloads(topics);
+      assert.deepEqual(Object.values(reload), [false, false, false, false, false]);
+    }
   });
 });

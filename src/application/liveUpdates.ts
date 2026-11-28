@@ -72,3 +72,31 @@ export function touchesNotifications(topics: readonly string[]): boolean {
 export function touchesAccount(topics: readonly string[]): boolean {
   return topics.includes('roles') || topics.includes('company');
 }
+
+/** What the app loads again for one "changed" message from the server. */
+export interface LiveReloads {
+  /** The bell and the notifications list. */
+  readonly notifications: boolean;
+  /** The person's role and permissions. */
+  readonly account: boolean;
+  /** Medicines, today's doses and the coming week's alarms. */
+  readonly doses: boolean;
+  /** The care plan's tasks. */
+  readonly tasks: boolean;
+  /** Record entries and health documents. */
+  readonly records: boolean;
+}
+
+/**
+ * Turns the topics the server named into what to load again. Only topic names travel over the
+ * live line; the data itself is loaded through the normal API, with its permission checks.
+ */
+export function liveReloads(topics: readonly string[]): LiveReloads {
+  return {
+    notifications: touchesNotifications(topics),
+    account: touchesAccount(topics),
+    doses: topics.includes('doses'),
+    tasks: topics.includes('tasks'),
+    records: topics.includes('records'),
+  };
+}

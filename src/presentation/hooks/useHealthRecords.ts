@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { describeDocumentError } from '../../application/documents';
 import type { DocumentUpload, HealthRecord } from '../../domain/entities/HealthRecord';
 import type { Person } from '../../domain/entities/Person';
@@ -16,6 +16,8 @@ export function useHealthRecords(service: IHealthRecordService, userId: string, 
   const [status, setStatus] = useState<RecordsStatus>('loading');
   const [records, setRecords] = useState<readonly HealthRecord[]>([]);
   const [attempt, setAttempt] = useState(0);
+  // True while a reload asked for by the live line runs: what is on screen stays until it is done.
+  const quiet = useRef(false);
 
   useEffect(() => {
     if (!enabled) {
@@ -24,7 +26,9 @@ export function useHealthRecords(service: IHealthRecordService, userId: string, 
       return;
     }
     let active = true;
-    setStatus('loading');
+    const isQuiet = quiet.current;
+    quiet.current = false;
+    if (!isQuiet) setStatus('loading');
     service
       .list(userId)
       .then((loaded) => {
@@ -33,7 +37,7 @@ export function useHealthRecords(service: IHealthRecordService, userId: string, 
         setStatus('ready');
       })
       .catch(() => {
-        if (!active) return;
+        if (!active || isQuiet) return;
         setRecords([]);
         setStatus('error');
       });
@@ -43,6 +47,10 @@ export function useHealthRecords(service: IHealthRecordService, userId: string, 
   }, [service, userId, enabled, attempt]);
 
   const retry = useCallback(() => setAttempt((count) => count + 1), []);
+  const refresh = useCallback(() => {
+    quiet.current = true;
+    setAttempt((count) => count + 1);
+  }, []);
 
   const upload = useCallback(
     async (input: DocumentUpload): Promise<DocumentResult<HealthRecord>> => {
@@ -92,5 +100,5 @@ export function useHealthRecords(service: IHealthRecordService, userId: string, 
     }
   }, [service, userId]);
 
-  return { status, records, retry, upload, remove, freshLink, clients };
+  return { status, records, retry, refresh, upload, remove, freshLink, clients };
 }
