@@ -35,6 +35,7 @@ import { DemoHealthRecordService } from './infrastructure/demo/DemoHealthRecordS
 import { DemoMedicineService } from './infrastructure/demo/DemoMedicineService';
 import { DemoRecordEntryService } from './infrastructure/demo/DemoRecordEntryService';
 import { DemoReminderService } from './infrastructure/demo/DemoReminderService';
+import { xhrFetch } from './infrastructure/http/xhrFetch';
 import { ExpoFilePicker } from './infrastructure/device/ExpoFilePicker';
 import { NotifyKitAlarmScheduler } from './infrastructure/notifications/NotifyKitAlarmScheduler';
 import { NoopAlarmScheduler } from './infrastructure/notifications/NoopAlarmScheduler';
@@ -360,6 +361,8 @@ export function createApiClient(): ApiClient {
     sharedApiClient = new ApiClient({
       baseUrl: env.apiUrl,
       tokens: new TokenStore(new AsyncSessionStorage()),
+      // Expo's fetch cannot send a file from the phone, so uploads use XMLHttpRequest there.
+      upload: Platform.OS === 'web' ? undefined : xhrFetch,
     });
   }
   return sharedApiClient;
