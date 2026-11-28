@@ -218,3 +218,109 @@ def test_role_changes_reach_every_company_and_read_all_reaches_other_tabs(live_c
     finally:
         for ws, _ in (a, b):
             ws.__exit__(None, None, None)
+
+
+# --- a client's and a caregiver's app: their own people's news only -------------------
+
+
+def test_hub_gives_clients_and_caregivers_only_their_own_peoples_news():
+    from app.services.live import Hub
+    hub = Hub()
+    company, ana, bob = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    sue = hub.join(uuid.uuid4(), company, False)  # staff: company news, as before
+    ana_app = hub.join(ana, company, False, staff=False, follows=frozenset({ana}))
+    sam_app = hub.join(uuid.uuid4(), company, False, staff=False, follows=frozenset({ana, bob}))
+    loner = hub.join(uuid.uuid4(), None, False, staff=False, follows=frozenset())
+    hub.deliver(f"c:{company}:doses")   # the company's news: staff only
+    hub.deliver(f"p:{bob}:doses")       # Bob's own: his caregiver, not Ana
+    hub.deliver(f"p:{ana}:records")
+    hub.deliver(f"c:{company}:company")  # shared settings: everyone in the company
+    hub.deliver("c:*:roles")             # roles: everyone
+    hub.deliver(f"p:{ana}:nonsense")
+    assert sue.take() == ["company", "doses", "roles"]
+    assert ana_app.take() == ["company", "records", "roles"]
+    assert sam_app.take() == ["company", "doses", "records", "roles"]
+    assert loner.take() == ["roles"]
+
+
+@pytest.fixture
+def pushes(monkeypatch):
+    """Every (person, topic) handed to a socket, even if the socket sent and cleared it already."""
+    from app.services import live
+    seen: list[tuple[str, str]] = []
+    original = live.Feed.push
+
+    def record(self, topic):
+        seen.append((str(self.user_id), topic))
+        original(self, topic)
+
+    monkeypatch.setattr(live.Feed, "push", record)
+    return seen
+
+
+def _add_medicine(db, patient) -> None:
+    db.add(Medicine(patient_id=uuid.UUID(patient.id), name="Metformin", times=["08:00"],
+                    start_date=date(2026, 1, 1), end_date=date(2026, 1, 1)))
+    db.commit()
+
+
+def test_a_client_without_a_company_hears_about_their_own_new_medicine(live_client, db):
+    ana = sign_up(live_client, "Ana", "patient")  # no company
+    ws, socket = _open(live_client, ana)
+    try:
+        _add_medicine(db, ana)
+        assert "doses" in _topics_until(socket, "doses")
+    finally:
+        ws.__exit__(None, None, None)
+
+
+def test_a_clients_phone_is_not_woken_by_another_clients_doses(live_client, db, pushes):
+    staff(live_client, "supervisor", "Sue")  # makes the company
+    ana, bob = sign_up(live_client, "Ana", "patient"), sign_up(live_client, "Bob", "patient")
+    for person in (ana, bob):
+        join_company(person)
+    a, b = _open(live_client, ana), _open(live_client, bob)
+    try:
+        _add_medicine(db, bob)
+        assert "doses" in _topics_until(b[1], "doses")
+        time.sleep(0.3)
+        assert (ana.id, "doses") not in pushes
+        _add_medicine(db, ana)
+        assert "doses" in _topics_until(a[1], "doses")
+    finally:
+        for ws, _ in (a, b):
+            ws.__exit__(None, None, None)
+
+
+def test_a_caregiver_follows_their_clients_and_picks_up_new_links(live_client, db, pushes):
+    sup = staff(live_client, "supervisor", "Sue")
+    ana, bob = sign_up(live_client, "Ana", "patient"), sign_up(live_client, "Bob", "patient")
+    sam, kim = sign_up(live_client, "Sam", "caregiver"), sign_up(live_client, "Kim", "caregiver")
+    for person in (ana, bob, sam, kim):
+        join_company(person)
+    link(live_client, ana, sam)
+    s, k = _open(live_client, sam), _open(live_client, kim)
+    try:
+        _add_medicine(db, ana)
+        assert "doses" in _topics_until(s[1], "doses")  # linked
+        time.sleep(0.3)
+        assert (kim.id, "doses") not in pushes          # not linked
+        # Kim is linked to Bob while her app is open: it follows Bob from now on.
+        r = live_client.post(f"/admin/patients/{bob.id}/caregivers",
+                             json={"caregiverIds": [kim.id]}, headers=sup.auth)
+        assert r.status_code == 201, r.text
+        assert "people" in _topics_until(k[1], "people")
+        _add_medicine(db, bob)
+        assert "doses" in _topics_until(k[1], "doses")
+        # Unlinked again: Bob's news stops reaching her.
+        r = live_client.delete(f"/admin/patients/{bob.id}/caregivers/{kim.id}", headers=sup.auth)
+        assert r.status_code == 204, r.text
+        assert "people" in _topics_until(k[1], "people")
+        time.sleep(0.3)
+        pushes.clear()
+        _add_medicine(db, bob)
+        time.sleep(0.4)
+        assert (kim.id, "doses") not in pushes
+    finally:
+        for ws, _ in (s, k):
+            ws.__exit__(None, None, None)

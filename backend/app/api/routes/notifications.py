@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import CurrentUser, _session_is_live, current_user, user_from_token
 from app.core.errors import ApiError
 from app.core.security import utcnow
-from app.db.models import Notification, User
+from app.db.models import CareLink, Notification, User
 from app.db.session import _session_factory, get_db
 from app.schemas.base import CamelModel
 from app.schemas.common import UtcDateTime
@@ -99,6 +99,19 @@ def _signed_in(token: str) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID | None, str]
         return (me.id, me.session_family, me.user.organization_id, me.role) if me else None
 
 
+STAFF_ROLES = ("supervisor", "manager", "admin")
+
+
+def _follows(user_id: uuid.UUID, role: str) -> frozenset[uuid.UUID]:
+    """Whose news a client's or caregiver's app gets, besides their own: a caregiver's that of
+    the clients they are actively linked to. Staff follow their company instead."""
+    if role != "caregiver":
+        return frozenset()
+    with _session_factory()() as db:
+        return frozenset(db.scalars(select(CareLink.patient_id).where(
+            CareLink.caregiver_id == user_id, CareLink.status == "active")))
+
+
 def _still_signed_in(user_id: uuid.UUID, family: uuid.UUID) -> bool:
     """The access token was checked when the socket opened; it expires within minutes while
     the socket stays open, so afterwards check the sign-in itself: not signed out, account on."""
@@ -121,8 +134,11 @@ async def live(websocket: WebSocket) -> None:
         return
     user_id, family, company_id, role = who
     hub = websocket.app.state.hub
-    # Admins see every company's pages; everyone else only their own company's.
-    feed = hub.join(user_id, company_id, sees_all=role == "admin")
+    staff = role in STAFF_ROLES
+    follows = frozenset() if staff else await run_in_threadpool(_follows, user_id, role)
+    # Admins see every company's pages; other staff only their own company's; clients and
+    # caregivers only their own people's news (see services/live.py).
+    feed = hub.join(user_id, company_id, sees_all=role == "admin", staff=staff, follows=follows)
     if feed is None:
         await websocket.close(code=TOO_MANY)
         return
@@ -139,7 +155,12 @@ async def live(websocket: WebSocket) -> None:
                 receiving = asyncio.ensure_future(websocket.receive_text())  # ignore what it said
                 continue
             if waiting in done:
-                await websocket.send_json({"type": "changed", "topics": feed.take()})
+                if feed.links_changed:  # a caregiver was linked or unlinked: follow the new set
+                    feed.links_changed = False
+                    feed.follow(await run_in_threadpool(_follows, user_id, role))
+                topics = feed.take()
+                if topics:
+                    await websocket.send_json({"type": "changed", "topics": topics})
                 continue
             waiting.cancel()
             if not await run_in_threadpool(_still_signed_in, user_id, family):
