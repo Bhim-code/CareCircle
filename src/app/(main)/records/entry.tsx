@@ -48,7 +48,7 @@ function asKind(value: string | undefined): EntryKind | null {
 /** One screen for adding a record and for editing one. `id` in the address means editing. */
 export default function EntryFormScreen() {
   const colors = useColors();
-  const { kind: kindParam, id } = useLocalSearchParams<{ kind?: string; id?: string }>();
+  const { kind: kindParam, id, patientId: presetPatient } = useLocalSearchParams<{ kind?: string; id?: string; patientId?: string }>();
   const { user } = useAuth();
   const { status, entries, add, update, clients } = useEntries();
 
@@ -91,6 +91,7 @@ export default function EntryFormScreen() {
       editingId={existing?.id ?? null}
       initial={existing ? draftFromEntry(existing) : blankDraft(user, new Date())}
       loadClients={existing ? null : clients}
+      presetPatientId={existing ? null : (presetPatient ?? null)}
       onSave={async (input) =>
         existing
           ? update({ id: user.id, name: user.name, role: user.role }, existing.id, input)
@@ -115,10 +116,12 @@ interface FormProps {
   initial: EntryDraft;
   /** Finds the people this record could be about. Null when editing, because that cannot change. */
   loadClients: (() => Promise<readonly Person[]>) | null;
+  /** The client chosen on the Health records screen, so the form does not ask again. */
+  presetPatientId: string | null;
   onSave: (input: RecordEntryInput) => Promise<SaveResult>;
 }
 
-function EntryForm({ kind, editingId, initial, loadClients, onSave }: FormProps) {
+function EntryForm({ kind, editingId, initial, loadClients, presetPatientId, onSave }: FormProps) {
   const colors = useColors();
   const styles = useStyles(createStyles);
   const [draft, setDraft] = useState<EntryDraft>(initial);
@@ -126,7 +129,8 @@ function EntryForm({ kind, editingId, initial, loadClients, onSave }: FormProps)
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [people, setPeople] = useState<readonly Person[]>([]);
-  const [patientId, setPatientId] = useState<string | null>(null);
+  // Chosen on the Health records screen; the form then only names the client.
+  const [patientId, setPatientId] = useState<string | null>(presetPatientId);
   const [capturing, setCapturing] = useState(false);
 
   // A caregiver with several clients says whose record this is. With one client, the name is filled in.
@@ -136,13 +140,16 @@ function EntryForm({ kind, editingId, initial, loadClients, onSave }: FormProps)
     loadClients().then((found) => {
       if (!active) return;
       setPeople(found);
-      if (found.length === 1) setDraft((current) => (current.clientName.trim() === '' ? { ...current, clientName: found[0].name } : current));
+      const preset = presetPatientId ? found.find((person) => person.id === presetPatientId) : undefined;
+      const named = preset ?? (found.length === 1 ? found[0] : undefined);
+      if (named) setDraft((current) => (current.clientName.trim() === '' ? { ...current, clientName: named.name } : current));
     });
     return () => {
       active = false;
     };
-  }, [loadClients]);
+  }, [loadClients, presetPatientId]);
   const needsClient = people.length > 1;
+  const presetClient = presetPatientId ? people.find((person) => person.id === presetPatientId) ?? null : null;
 
   const shown = FIELDS_FOR_KIND[kind];
   const show = (field: DraftField) => shown.includes(field);
@@ -210,7 +217,7 @@ function EntryForm({ kind, editingId, initial, loadClients, onSave }: FormProps)
         <Banner tone="info">Saving will mark this record as edited. The original time it was recorded stays.</Banner>
       ) : null}
 
-      {show('clientName') ? (
+      {show('clientName') && !presetClient ? (
         <TextField
           label="Client name"
           value={draft.clientName}
@@ -221,7 +228,13 @@ function EntryForm({ kind, editingId, initial, loadClients, onSave }: FormProps)
         />
       ) : null}
 
-      {needsClient ? (
+      {presetClient ? (
+        <AppText variant="label" color={colors.harbor} style={styles.block}>
+          For {presetClient.name}
+        </AppText>
+      ) : null}
+
+      {needsClient && !presetClient ? (
         <View style={styles.block}>
           <AppText variant="label" style={styles.blockLabel}>
             Who is this record for?

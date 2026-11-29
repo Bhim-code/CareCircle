@@ -16,7 +16,7 @@ import { Button } from './Button';
 import { KIND_ICON } from './icons';
 
 /** Colour of the left edge. The kind is always written out too, so colour is never the only clue. */
-const kindAccentFor = (colors: Palette): Record<EntryKind, { edge: string; tint: string; text: string }> => ({
+export const kindAccentFor = (colors: Palette): Record<EntryKind, { edge: string; tint: string; text: string }> => ({
   medical: { edge: colors.harbor, tint: colors.tint, text: colors.harbor },
   behavioural: { edge: colors.amber, tint: colors.amberTint, text: colors.amber },
   incident: { edge: colors.danger, tint: colors.dangerTint, text: colors.danger },

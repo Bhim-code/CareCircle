@@ -16,10 +16,12 @@ import { useStyles } from '../providers/ThemeProvider';
 
 interface ScreenProps {
   children: ReactNode;
+  /** Drawn over the page in the bottom-right corner, such as a round Add button. */
+  floating?: ReactNode;
 }
 
 /** Safe-area, keyboard-aware, scrollable page with a readable column width. */
-export function Screen({ children }: ScreenProps) {
+export function Screen({ children, floating }: ScreenProps) {
   const styles = useStyles(createStyles);
   const page = useRef<View>(null);
   const scroll = useRef<ScrollView>(null);
@@ -58,7 +60,7 @@ export function Screen({ children }: ScreenProps) {
   const body = (
     <ScrollView
       ref={scroll}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, floating ? styles.roomForFloating : null]}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       onScroll={(event) => {
@@ -83,6 +85,7 @@ export function Screen({ children }: ScreenProps) {
           {body}
         </View>
       )}
+      {floating ? <View style={styles.floating}>{floating}</View> : null}
     </SafeAreaView>
   );
 }
@@ -92,4 +95,7 @@ const createStyles = (colors: Palette) => StyleSheet.create({
   flex: { flex: 1 },
   content: { flexGrow: 1, padding: spacing.lg },
   column: { width: '100%', maxWidth: 480, alignSelf: 'center' },
+  // Lets the last item scroll clear of the floating button.
+  roomForFloating: { paddingBottom: spacing.xxl + spacing.xl },
+  floating: { position: 'absolute', right: spacing.lg, bottom: spacing.lg },
 });

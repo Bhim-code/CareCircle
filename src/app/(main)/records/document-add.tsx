@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { usePermission } from '@/presentation/hooks/usePermission';
@@ -47,8 +47,16 @@ function AddDocumentForm() {
   const colors = useColors();
   const styles = useStyles(createStyles);
   const { upload, clients } = useDocumentList();
+  // The client chosen on the Health records screen, so the form does not ask again.
+  const { patientId: presetPatient } = useLocalSearchParams<{ patientId?: string }>();
   const [picker] = useState(createFilePicker);
-  const [draft, setDraft] = useState<UploadDraft>({ title: '', category: '', recordedOn: '', file: null });
+  const [draft, setDraft] = useState<UploadDraft>({
+    title: '',
+    category: '',
+    recordedOn: '',
+    file: null,
+    ...(presetPatient ? { patientId: presetPatient } : {}),
+  });
   const [errors, setErrors] = useState<UploadErrors>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -65,6 +73,7 @@ function AddDocumentForm() {
     };
   }, [clients]);
   const needsClient = people.length > 1;
+  const presetClient = presetPatient ? people.find((person) => person.id === presetPatient) ?? null : null;
 
   function change<K extends keyof UploadDraft>(field: K, value: UploadDraft[K]) {
     setDraft((current) => ({ ...current, [field]: value }));
@@ -169,7 +178,13 @@ function AddDocumentForm() {
         autoCorrect={false}
       />
 
-      {needsClient ? (
+      {presetClient ? (
+        <AppText variant="label" color={colors.harbor} style={styles.sectionLabel}>
+          For {presetClient.name}
+        </AppText>
+      ) : null}
+
+      {needsClient && !presetClient ? (
         <>
           <AppText variant="label" style={styles.sectionLabel}>
             Who is this for?

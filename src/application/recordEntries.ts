@@ -345,7 +345,7 @@ export function editedNote(entry: RecordEntry): string | null {
 }
 
 export function entryEmptyMessage(filter: EntryFilter, total: number): string {
-  if (total === 0) return 'No records yet. Use the buttons above to add the first one.';
+  if (total === 0) return 'No records yet. Tap + to add the first one.';
   return `No ${entryFilterLabel(filter).toLowerCase()} records yet.`;
 }
 
