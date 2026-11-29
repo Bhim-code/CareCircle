@@ -64,3 +64,27 @@ def test_reset_email_link_works_from_both_parts(client):
     assert token_text == token_html
     html = mailer.html_of(message).lower()
     assert "medicine" not in html and "dose" not in html
+
+
+# --- test addresses (the demo's @demo.carecircle.test) are never sent to ----------------
+
+
+def test_addresses_at_test_domains_are_recognised():
+    from app.services.mailer import is_undeliverable
+    for address in ("sam@demo.carecircle.test", "a@b.example", "x@y.INVALID", "me@localhost",
+                    "z@test", "w@demo.carecircle.test."):
+        assert is_undeliverable(address), address
+    for address in ("bhim@gmail.com", "care@harbour.ca", "a@testing.com", "b@example.com.au"):
+        assert not is_undeliverable(address), address
+
+
+def test_emails_to_test_addresses_are_logged_not_sent(monkeypatch):
+    from app.core.config import get_settings
+    from app.services import mailer
+    monkeypatch.setattr(get_settings(), "smtp_host", "smtp.example.com")
+    delivered: list[str] = []
+    monkeypatch.setattr(mailer, "_deliver", lambda message: delivered.append(message["To"]))
+    assert mailer.send_email("sam@demo.carecircle.test", "A dose was missed", "Open the app.")
+    assert mailer.send_email("bhim@gmail.com", "A dose was missed", "Open the app.")
+    assert delivered == ["bhim@gmail.com"]
+

@@ -15,6 +15,17 @@ logger = logging.getLogger("carecircle.mail")
 # Tests read this to see what would have been sent.
 outbox: list[EmailMessage] = []
 
+# Top-level domains set aside for testing that can never receive email (RFC 2606, 6761),
+# such as the demo accounts' @demo.carecircle.test. Sending to them only bounces, and many
+# bounces make the mail service suspend the account, so they are logged instead.
+RESERVED_DOMAINS = (".test", ".example", ".invalid", ".localhost")
+
+
+def is_undeliverable(address: str) -> bool:
+    """An address at a domain reserved for testing, which no mail server accepts."""
+    domain = address.rpartition("@")[2].strip().rstrip(".").lower()
+    return domain.endswith(RESERVED_DOMAINS) or domain in {d[1:] for d in RESERVED_DOMAINS}
+
 
 def send(to: str, email) -> bool:
     """Send a designed email (app/services/emails.py)."""
@@ -54,6 +65,9 @@ def send_email(to: str, subject: str, body: str, html: str | None = None) -> boo
             logger.info("Email (not sent, no SMTP_HOST) subject=%r", subject)
         return True
 
+    if is_undeliverable(to):
+        logger.info("Email not sent: %s is a test address that cannot receive email", to)
+        return True
     try:
         _deliver(message)
         return True
