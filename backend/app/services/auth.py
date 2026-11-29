@@ -12,6 +12,10 @@ from app.core.security import create_access_token, new_opaque_token, token_hash,
 from app.db.models import AuthSession, User
 from app.schemas.auth import SessionOut, TokensOut, UserOut
 
+#: Told only to someone who proved who they are (right password, or a valid refresh token).
+ACCOUNT_TURNED_OFF = ("Your account has been turned off. "
+                      "Contact your supervisor or care company to turn it back on.")
+
 
 def _issue(db: Session, user: User, family: uuid.UUID) -> TokensOut:
     refresh = new_opaque_token()
@@ -42,6 +46,11 @@ def refresh_session(db: Session, refresh_token: str) -> TokensOut:
                     .with_for_update())
     if row is None:
         raise ApiError(401)
+    # Turning an account off ends its sign-ins, but whoever holds one of its real refresh
+    # tokens is its owner, so the app is told why, and can say whom to ask.
+    owner = db.get(User, row.user_id)
+    if owner is not None and not owner.is_active:
+        raise ApiError(403, ACCOUNT_TURNED_OFF, code="account_disabled")
     if row.rotated_at is not None and row.revoked_at is None:
         end_family(db, row.family_id)
         db.commit()
@@ -49,8 +58,8 @@ def refresh_session(db: Session, refresh_token: str) -> TokensOut:
     if row.revoked_at is not None or row.expires_at <= now:
         raise ApiError(401)
 
-    user = db.get(User, row.user_id)
-    if user is None or not user.is_active:
+    user = owner
+    if user is None:
         raise ApiError(401)
 
     row.rotated_at = now

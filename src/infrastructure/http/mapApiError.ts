@@ -21,6 +21,9 @@ export function mapApiAuthError(error: unknown): AuthError {
       return new AuthError('rate_limited');
     case 'unauthenticated':
       return new AuthError('invalid_credentials');
+    case 'account_disabled':
+      // Right password, but a supervisor turned the account off.
+      return new AuthError('account_disabled');
     default:
       break;
   }

@@ -51,4 +51,6 @@ export interface IAuthService {
    * person's permissions. Optional: services without a server never refuse.
    */
   onPermissionDenied?(listener: () => void): Unsubscribe;
+  /** Optional: runs when the sign-in ended because a supervisor turned the account off. */
+  onAccountTurnedOff?(listener: () => void): Unsubscribe;
 }

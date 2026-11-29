@@ -34,6 +34,7 @@ from app.services import emails, mailer
 router = APIRouter(prefix="/auth", tags=["sign-in"])
 
 _BAD_LOGIN = "Email or password is incorrect."
+_TURNED_OFF = sessions.ACCOUNT_TURNED_OFF
 _401 = {401: {"description": "Not signed in, or the token is no longer valid."}}
 
 
@@ -94,21 +95,27 @@ def _family_sign_up(body: SignUpIn, db: Session) -> SessionOut:
     return session
 
 
-@router.post("/sign-in", response_model=SessionOut, responses=_401)
+@router.post("/sign-in", response_model=SessionOut,
+             responses={**_401, 403: {"description": "Right password, but the account is turned off."}})
 def sign_in(body: SignInIn, request: Request, db: Session = Depends(get_db)) -> SessionOut:
-    """Same 401 and message for a wrong password, an unknown email or a deactivated account."""
+    """A wrong password and an unknown email get the same 401 and message, so the answer never
+    shows whether an email has an account. Only someone with the right password learns that
+    the account was turned off (403, code account_disabled), and whom to ask."""
     email = body.email.strip().lower()
     enforce(request, "sign-in", 10, 60)              # per IP
     enforce(request, "sign-in-email", 5, 60, email)  # per account, slows password guessing
     user = db.scalar(select(User).where(User.email == email))
-    if not verify_password(body.password, user.password_hash if user else None) or not user.is_active:
+    if not verify_password(body.password, user.password_hash if user else None) or user is None:
         raise ApiError(401, _BAD_LOGIN)
+    if not user.is_active:
+        raise ApiError(403, _TURNED_OFF, code="account_disabled")
     if needs_rehash(user.password_hash):
         user.password_hash = hash_password(body.password)
     return sessions.start_session(db, user)
 
 
-@router.post("/refresh", response_model=TokensOut, responses=_401)
+@router.post("/refresh", response_model=TokensOut,
+             responses={**_401, 403: {"description": "The account was turned off (code account_disabled)."}})
 def refresh(body: RefreshIn, request: Request, db: Session = Depends(get_db)) -> TokensOut:
     """Returns a new access token AND a new refresh token. The old refresh token stops working."""
     enforce(request, "refresh", 30, 60)

@@ -72,13 +72,18 @@ export function deviceTimeZone(): string | undefined {
  */
 export class HttpAuthService implements IAuthService {
   private readonly listeners = new Set<Listener>();
+  private readonly turnedOffListeners = new Set<() => void>();
 
   constructor(
     private readonly api: ApiClient,
     private readonly timeZone: () => string | undefined = deviceTimeZone,
   ) {
     // The backend refused to renew the sign-in (for example, it was ended on another device).
-    api.onSessionExpired(() => this.announce(null));
+    // When a supervisor turned the account off, say so first, so the sign-in screen can explain.
+    api.onSessionExpired((reason) => {
+      if (reason === 'account_disabled') for (const listener of [...this.turnedOffListeners]) listener();
+      this.announce(null);
+    });
   }
 
   async getCurrentUser(): Promise<AuthUser | null> {
@@ -261,6 +266,13 @@ export class HttpAuthService implements IAuthService {
 
   onPermissionDenied(listener: () => void): () => void {
     return this.api.onPermissionDenied(listener);
+  }
+
+  onAccountTurnedOff(listener: () => void): Unsubscribe {
+    this.turnedOffListeners.add(listener);
+    return () => {
+      this.turnedOffListeners.delete(listener);
+    };
   }
 
   private announce(user: AuthUser | null): void {
