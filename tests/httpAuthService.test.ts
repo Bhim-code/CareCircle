@@ -96,6 +96,16 @@ describe('HttpAuthService sign-in', () => {
     assert.deepEqual(heard, []);
   });
 
+  it('says a turned-off account is turned off, and keeps nothing', async () => {
+    const { service, tokens, heard } = setup(() =>
+      apiError(403, 'account_disabled', 'Your account has been turned off. Contact your supervisor or care company to turn it back on.'),
+    );
+    const error = await failure(service.signIn('sam@example.org', 'demo1234'));
+    assert.equal(error.code, 'account_disabled');
+    assert.equal(await tokens.get(), null);
+    assert.deepEqual(heard, []);
+  });
+
   it('turns a missing connection into a network error', async () => {
     const { service } = setup(() => {
       throw new TypeError('Network request failed');
@@ -403,6 +413,7 @@ describe('mapApiAuthError', () => {
       [new ApiError(409, 'email_taken', 'x'), 'email_taken'],
       [new ApiError(429, 'too_many_requests', 'x'), 'rate_limited'],
       [new ApiError(401, 'unauthenticated', 'x'), 'invalid_credentials'],
+      [new ApiError(403, 'account_disabled', 'x'), 'account_disabled'],
       [new ApiError(422, 'invalid', 'x', { fields: { email: 'bad' } }), 'invalid_email'],
       [new ApiError(422, 'invalid', 'x', { fields: { password: 'short' } }), 'weak_password'],
       [new ApiError(422, 'invalid', 'x', { fields: { newPassword: 'short' } }), 'weak_password'],

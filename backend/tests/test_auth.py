@@ -129,7 +129,40 @@ def test_deactivated_account_is_locked_out_at_once(client, db):
     set_active("ana@test.example", False)
     assert client.get("/me", headers=ana.auth).status_code == 401
     response = client.post("/auth/sign-in", json={"email": "ana@test.example", "password": PASSWORD})
-    assert response.status_code == 401
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "account_disabled"
+    assert "supervisor" in response.json()["error"]["message"]
+    # No session is started for a turned-off account.
+    assert "accessToken" not in response.json()
+
+
+def test_renewing_the_sign_in_of_a_turned_off_account_says_why(client, db):
+    from app.cli import set_active
+    ana = sign_up(client, "Ana", "patient", email="ana@test.example")
+    set_active("ana@test.example", False)
+    response = client.post("/auth/refresh", json={"refreshToken": ana.refresh_token})
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "account_disabled"
+    assert "accessToken" not in response.json()
+
+
+def test_turned_off_account_with_a_wrong_password_reveals_nothing(client, db):
+    from app.cli import set_active
+    sign_up(client, "Ana", "patient", email="ana@test.example")
+    set_active("ana@test.example", False)
+    wrong = client.post("/auth/sign-in", json={"email": "ana@test.example", "password": "not-the-password1"})
+    unknown = client.post("/auth/sign-in", json={"email": "nobody@test.example", "password": "not-the-password1"})
+    assert wrong.status_code == unknown.status_code == 401
+    assert wrong.json() == unknown.json()
+
+
+def test_a_turned_on_again_account_signs_in(client, db):
+    from app.cli import set_active
+    sign_up(client, "Ana", "patient", email="ana@test.example")
+    set_active("ana@test.example", False)
+    set_active("ana@test.example", True)
+    response = client.post("/auth/sign-in", json={"email": "ana@test.example", "password": PASSWORD})
+    assert response.status_code == 200
 
 
 def test_password_reset_never_reveals_if_email_exists(client):

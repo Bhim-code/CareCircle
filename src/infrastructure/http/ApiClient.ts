@@ -17,6 +17,9 @@ export interface RequestOptions {
   readonly signal?: AbortSignal;
 }
 
+/** Why a sign-in could not be renewed: it ended (signed out elsewhere, expired), or a supervisor turned the account off. */
+export type SessionEndReason = 'ended' | 'account_disabled';
+
 export interface ApiClientOptions {
   /** Where the backend lives, for example https://carecircle-api.example.com */
   readonly baseUrl: string;
@@ -31,7 +34,7 @@ export interface ApiClientOptions {
   /** Default time limit for one call. */
   readonly timeoutMs?: number;
   /** Called when the sign-in can no longer be renewed. More listeners can join with onSessionExpired(). */
-  readonly onSessionExpired?: () => void;
+  readonly onSessionExpired?: (reason: SessionEndReason) => void;
 }
 
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -102,7 +105,7 @@ export class ApiClient {
   private readonly fetchFn: typeof fetch;
   private readonly uploadFn: typeof fetch;
   private readonly timeoutMs: number;
-  private readonly expiredListeners = new Set<() => void>();
+  private readonly expiredListeners = new Set<(reason: SessionEndReason) => void>();
   private readonly deniedListeners = new Set<() => void>();
   private refreshing: Promise<string> | null = null;
 
@@ -119,7 +122,7 @@ export class ApiClient {
    * Runs `listener` when the sign-in can no longer be renewed (the refresh token was
    * refused), so the app can go back to the sign-in screen. Returns a way to stop listening.
    */
-  onSessionExpired(listener: () => void): () => void {
+  onSessionExpired(listener: (reason: SessionEndReason) => void): () => void {
     this.expiredListeners.add(listener);
     return () => {
       this.expiredListeners.delete(listener);
@@ -246,9 +249,11 @@ export class ApiClient {
     } catch (error) {
       // Only a clear "no" from the server ends the sign-in. No signal, a timeout or a
       // server fault keep the tokens, so the person is not signed out for a bad moment.
-      if (error instanceof ApiError && error.status === 401) {
+      const turnedOff = error instanceof ApiError && error.status === 403 && error.code === 'account_disabled';
+      if ((error instanceof ApiError && error.status === 401) || turnedOff) {
         await this.tokens.clear();
-        for (const listener of [...this.expiredListeners]) listener();
+        const reason: SessionEndReason = turnedOff ? 'account_disabled' : 'ended';
+        for (const listener of [...this.expiredListeners]) listener(reason);
         throw this.sessionEnded();
       }
       throw error;

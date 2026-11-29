@@ -7,6 +7,7 @@ import { AuthError } from '../src/domain/errors/AuthError';
 describe('describeAuthError', () => {
   it('gives a plain-language message for AuthErrors and a safe one for anything else', () => {
     assert.match(describeAuthError(new AuthError('invalid_credentials')), /do not match/);
+    assert.match(describeAuthError(new AuthError('account_disabled')), /turned off\. Contact your supervisor/);
     assert.match(describeAuthError(new Error('boom')), /Something went wrong/);
     assert.match(describeAuthError('weird'), /Something went wrong/);
   });

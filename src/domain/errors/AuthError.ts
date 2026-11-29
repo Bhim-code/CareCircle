@@ -1,5 +1,6 @@
 export type AuthErrorCode =
   | 'invalid_credentials'
+  | 'account_disabled'
   | 'email_not_confirmed'
   | 'email_taken'
   | 'invalid_email'

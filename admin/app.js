@@ -36,13 +36,20 @@ async function refreshTokens() {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ refreshToken: s.refreshToken }),
   });
-  if (!res.ok) return false;
+  if (!res.ok) {
+    // A supervisor turned this account off: keep the server's words for the sign-in page.
+    const answer = await res.json().catch(() => null);
+    endedBecause = answer && answer.error && answer.error.code === 'account_disabled' ? answer.error.message : null;
+    return false;
+  }
   const tokens = await res.json();
   session.set({ ...s, accessToken: tokens.accessToken, refreshToken: tokens.refreshToken });
   return true;
 }
 
 let refreshing = null;
+/** Why the last renewal was refused, when the server said (for example, a turned-off account). */
+let endedBecause = null;
 
 async function api(path, { method = 'GET', body, raw = false, retry = true } = {}) {
   const s = session.get();
@@ -59,7 +66,7 @@ async function api(path, { method = 'GET', body, raw = false, retry = true } = {
     refreshing = refreshing || refreshTokens().finally(() => { refreshing = null; });
     if (await refreshing) return api(path, { method, body, raw, retry: false });
     session.clear();
-    go('#/sign-in', 'Your session ended. Please sign in again.');
+    go('#/sign-in', endedBecause || 'Your session ended. Please sign in again.');
     throw new ApiError(401, null);
   }
   if (!res.ok) {

@@ -54,7 +54,7 @@ function makeClient(
     tokens,
     fetch: fakeFetch,
     timeoutMs: options.timeoutMs,
-    onSessionExpired: () => expired.push('expired'),
+    onSessionExpired: (reason) => expired.push(reason === 'account_disabled' ? 'turned off' : 'expired'),
   });
 
   const ready =
@@ -404,6 +404,28 @@ describe('ApiClient token renewal', () => {
     });
     assert.equal(await tokens.get(), null);
     assert.deepEqual(expired, ['expired']);
+  });
+
+  it('ends the sign-in and says the account was turned off when the renewal says so', async () => {
+    const { client, tokens, expired, ready } = makeClient((call) =>
+      call.url.endsWith('/auth/refresh')
+        ? apiError(403, 'account_disabled', 'Your account has been turned off.')
+        : apiError(401, 'unauthenticated', 'Token expired.'),
+    );
+    await ready;
+    await assert.rejects(client.get('/reminders'), (e: ApiError) => e.code === 'session_expired');
+    assert.equal(await tokens.get(), null);
+    assert.deepEqual(expired, ['turned off']);
+  });
+
+  it('keeps the sign-in when the renewal is refused for any other reason (403)', async () => {
+    const { tokens, client, expired, ready } = makeClient((call) =>
+      call.url.endsWith('/auth/refresh') ? apiError(403, 'forbidden', 'No.') : apiError(401, 'unauthenticated', 'Expired.'),
+    );
+    await ready;
+    await assert.rejects(client.get('/reminders'));
+    assert.notEqual(await tokens.get(), null);
+    assert.deepEqual(expired, []);
   });
 
   it('tells the app only once when several calls fail together', async () => {

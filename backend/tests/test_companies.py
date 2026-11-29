@@ -152,8 +152,10 @@ def test_supervisor_switches_own_caregiver_off_and_on(client, db, two_companies)
     assert off.status_code == 200 and off.json()["person"]["isActive"] is False
     # Signed out at once, and cannot sign in.
     assert client.get("/me", headers=w["sam"].auth).status_code == 401
-    assert client.post("/auth/sign-in", json={"email": w["sam"].email, "password": "correct-horse-1"}
-                       ).status_code == 401
+    # The right password on a turned-off account says so, and whom to ask.
+    turned_off = client.post("/auth/sign-in", json={"email": w["sam"].email, "password": "correct-horse-1"})
+    assert turned_off.status_code == 403
+    assert turned_off.json()["error"]["code"] == "account_disabled"
     on = client.patch(f"/admin/users/{w['sam'].id}", json={"isActive": True}, headers=w["sue"].auth)
     assert on.json()["person"]["isActive"] is True
     assert client.post("/auth/sign-in", json={"email": w["sam"].email, "password": "correct-horse-1"}

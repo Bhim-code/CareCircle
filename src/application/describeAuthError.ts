@@ -2,6 +2,7 @@ import { AuthError, type AuthErrorCode } from '../domain/errors/AuthError';
 
 const MESSAGES: Record<AuthErrorCode, string> = {
   invalid_credentials: 'That email and password do not match. Check them and try again.',
+  account_disabled: 'Your account has been turned off. Contact your supervisor or care company to turn it back on.',
   email_not_confirmed: 'Confirm your email first. Open the link we sent you, then sign in.',
   email_taken: 'An account with that email already exists. Sign in instead.',
   invalid_email: 'Enter an email address like name@example.com.',

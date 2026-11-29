@@ -10,6 +10,8 @@ import React, {
 } from 'react';
 import { AppState } from 'react-native';
 import { ACCOUNT_UPDATED_NOTICE, checkApproval, type ApprovalCheck } from '../../application/approval';
+import { describeAuthError } from '../../application/describeAuthError';
+import { AuthError } from '../../domain/errors/AuthError';
 import {
   checkSession,
   PERMISSION_DENIED_MIN_GAP_MS,
@@ -112,7 +114,8 @@ export function AuthProvider({
       const result = await checkSession(service, current);
       if (result.kind === 'changed') apply(result.user);
       else if (result.kind === 'signedOut') {
-        setSignedOutNotice(ACCOUNT_UPDATED_NOTICE);
+        // A more exact reason (such as a turned-off account) may already be showing.
+        setSignedOutNotice((current) => current ?? ACCOUNT_UPDATED_NOTICE);
         apply(null);
       }
     } finally {
@@ -141,6 +144,12 @@ export function AuthProvider({
 
   const user = account !== null && isApproved(account) ? account : null;
   const pendingUser = account !== null && !isApproved(account) ? account : null;
+
+  // A supervisor turned the account off while it was signed in: the sign-in screen says whom to ask.
+  useEffect(
+    () => service.onAccountTurnedOff?.(() => setSignedOutNotice(describeAuthError(new AuthError('account_disabled')))),
+    [service],
+  );
 
   useEffect(() => {
     let active = true;
