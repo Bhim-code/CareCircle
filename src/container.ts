@@ -2,6 +2,7 @@ import { env, isApiConfigured } from './config/env';
 import { Platform } from 'react-native';
 import type { IBrandingService } from './domain/services/IBrandingService';
 import type { IBrandingStore } from './domain/services/IBrandingStore';
+import type { ILastClientStore } from './domain/services/ILastClientStore';
 import type { IThemeStore } from './domain/services/IThemeStore';
 import type { IAlarmScheduler } from './domain/services/IAlarmScheduler';
 import type { IAuthService } from './domain/services/IAuthService';
@@ -60,6 +61,7 @@ import { HttpPushTokenService } from './infrastructure/http/HttpPushTokenService
 import { registerPush, unregisterPush, type PushStatus } from './application/pushRegistration';
 import { AsyncBrandingStore } from './infrastructure/storage/AsyncBrandingStore';
 import { AsyncThemeStore } from './infrastructure/storage/AsyncThemeStore';
+import { AsyncLastClientStore } from './infrastructure/storage/AsyncLastClientStore';
 import { HttpBrandingService } from './infrastructure/http/HttpBrandingService';
 import { AsyncPreferencesStore } from './infrastructure/storage/AsyncPreferencesStore';
 import { ApiClient } from './infrastructure/http/ApiClient';
@@ -152,6 +154,11 @@ export function createBrandingStore(): IBrandingStore {
 /** Where the person's light or dark choice is kept. */
 export function createThemeStore(): IThemeStore {
   return new AsyncThemeStore();
+}
+
+/** Where the Health records screen remembers the last client a caregiver chose. */
+export function createLastClientStore(): ILastClientStore {
+  return new AsyncLastClientStore();
 }
 
 /** The logo is not worth a long wait: the app shows the saved or built-in logo meanwhile. */
